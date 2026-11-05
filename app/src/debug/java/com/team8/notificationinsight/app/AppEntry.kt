@@ -1,0 +1,90 @@
+package com.team8.notificationinsight.app
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.team8.notificationinsight.R
+import com.team8.notificationinsight.probe.AndroidNotificationAccessPort
+import com.team8.notificationinsight.platform.catalog.AndroidAppCatalogPort
+import com.team8.notificationinsight.probe.AppCatalogProbeScreen
+import com.team8.notificationinsight.probe.AppCatalogProbeViewModel
+import com.team8.notificationinsight.probe.NotificationAccessProbeScreen
+import com.team8.notificationinsight.probe.NotificationAccessProbeViewModel
+import com.team8.notificationinsight.probe.ProbeConnectionState
+import com.team8.notificationinsight.sample.SampleBrowserViewModel
+
+@Composable
+fun AppEntry() {
+    val model: SampleBrowserViewModel = viewModel()
+    val home by model.home.collectAsStateWithLifecycle()
+    val records by model.records.collectAsStateWithLifecycle()
+    val statistics by model.statistics.collectAsStateWithLifecycle()
+    val rules by model.rules.collectAsStateWithLifecycle()
+    val scenario by model.scenario.collectAsStateWithLifecycle()
+    val command by model.commandStatus.collectAsStateWithLifecycle()
+    var activeProbe by rememberSaveable { mutableStateOf<String?>(null) }
+    val savedScreens = rememberSaveableStateHolder()
+    BackHandler(enabled = activeProbe != null) { activeProbe = null }
+
+    if (activeProbe == "access") {
+        val appContext = LocalContext.current.applicationContext
+        val factory = remember(appContext) {
+            viewModelFactory {
+                initializer {
+                    NotificationAccessProbeViewModel(
+                        AndroidNotificationAccessPort(appContext), ProbeConnectionState.process.connected,
+                    )
+                }
+            }
+        }
+        val probe: NotificationAccessProbeViewModel = viewModel(factory = factory)
+        val state by probe.state.collectAsStateWithLifecycle(initialValue = probe.currentState)
+        LifecycleResumeEffect(probe) {
+            probe.onForeground()
+            onPauseOrDispose { }
+        }
+        NotificationAccessProbeScreen(state, probe::openAccessSettings, probe::onForeground) { activeProbe = null }
+    } else if (activeProbe == "catalog") {
+        val appContext = LocalContext.current.applicationContext
+        val factory = remember(appContext) {
+            viewModelFactory { initializer { AppCatalogProbeViewModel(AndroidAppCatalogPort(appContext)) } }
+        }
+        val probe: AppCatalogProbeViewModel = viewModel(factory = factory)
+        val state by probe.state.collectAsStateWithLifecycle()
+        LifecycleResumeEffect(probe) {
+            probe.refresh()
+            onPauseOrDispose { }
+        }
+        AppCatalogProbeScreen(state, probe::refresh) { activeProbe = null }
+    } else {
+        savedScreens.SaveableStateProvider("sample") {
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                TextButton(onClick = { activeProbe = "access" }) { Text(stringResource(R.string.probe_entry)) }
+                TextButton(onClick = { activeProbe = "catalog" }) { Text(stringResource(R.string.catalog_entry)) }
+                Box(Modifier.weight(1f)) {
+                    AppShell(home, records, statistics, rules, scenario.name, command,
+                        model::selectScenario, model::nextDate, model::showCommandExample)
+                }
+            }
+        }
+    }
+}

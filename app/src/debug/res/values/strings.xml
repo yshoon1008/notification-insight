@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="probe_service_name">NotificationInsight 연결 확인 · 개발용</string>
+    <string name="probe_entry">알림 권한·연결 확인</string>
+    <string name="probe_title">알림 접근·연결 확인</string>
+    <string name="probe_description">개발용 연결 확인 화면입니다. 권한과 리스너 연결 상태를 각각 확인합니다.</string>
+    <string name="probe_privacy">알림 제목·본문·이벤트는 읽거나 저장하지 않습니다.</string>
+    <string name="probe_access_loading">권한 상태: 확인 중</string>
+    <string name="probe_access_failed">권한 상태: 조회 실패 · 다시 확인해 주세요.</string>
+    <string name="probe_access_required">권한 상태: 알림 접근 허용 필요</string>
+    <string name="probe_access_granted">권한 상태: 허용됨</string>
+    <string name="probe_connected">리스너: 연결 콜백 확인됨</string>
+    <string name="probe_disconnected">리스너: 연결 미확인 · 연결 콜백 대기</string>
+    <string name="probe_collection_off">수집 OFF</string>
+    <string name="probe_off_explanation">권한을 허용하거나 리스너가 연결되어도 수집을 시작하지 않습니다.</string>
+    <string name="probe_settings">알림 접근 설정 열기</string>
+    <string name="probe_settings_hint">일반 설정이 열리면 알림 접근 메뉴에서 이 앱의 연결 확인 서비스를 찾아주세요. 돌아오면 권한을 다시 확인합니다.</string>
+    <string name="probe_settings_failed">설정 화면을 열 수 없습니다. 기기 설정에서 알림 접근 메뉴를 확인해 주세요.</string>
+    <string name="probe_refresh">상태 다시 확인</string>
+    <string name="probe_back">샘플로 돌아가기</string>
+    <string name="catalog_entry">앱 목록 확인</string>
+    <string name="catalog_title">조회 가능한 앱</string>
+    <string name="catalog_description">이 기기에서 실행 가능한 앱 목록입니다. 모든 설치 앱이 표시되는 것은 아닙니다.</string>
+    <string name="catalog_read_only">조회 전용 · 선택·저장 없음 · 수집 OFF</string>
+    <string name="catalog_refresh">다시 조회</string>
+    <string name="catalog_loading">앱 목록 조회 중</string>
+    <string name="catalog_failed">앱 목록을 조회하지 못했습니다. 다시 조회해 주세요.</string>
+    <string name="catalog_empty">조회 가능한 앱이 없습니다.</string>
+    <string name="catalog_count">조회된 앱 %1$d개</string>
+</resources>

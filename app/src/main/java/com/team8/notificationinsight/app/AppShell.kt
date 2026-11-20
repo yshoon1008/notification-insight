@@ -9,9 +9,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.team8.notificationinsight.app.navigation.AppRoute
+import com.team8.notificationinsight.R
 import com.team8.notificationinsight.core.model.*
+import com.team8.notificationinsight.ui.component.NotificationItem
+import com.team8.notificationinsight.ui.format.formatObservedTime
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Development screen browser. Production auth gating and return-context routing are T-17. */
 @Composable
@@ -39,7 +46,7 @@ fun AppShell(
                     NavigationBarItem(
                         selected = route == tab,
                         onClick = { stack = listOf(tab.name) },
-                        icon = { Text(tab.label.take(1)) },
+                        icon = { Icon(painterResource(tab.icon()), contentDescription = null) },
                         label = { Text(tab.label) },
                     )
                 }
@@ -75,20 +82,20 @@ fun AppShell(
                     Text("기본 대상 ${value.today.n} · 중요 ${value.today.i} · 제외 ${value.today.x}")
                     Text("전체 기간 중요 ${value.overall.importantCount} · 키워드 ${value.overall.keywordCount}")
                     Text("최근 중요", style = MaterialTheme.typography.titleMedium)
-                    value.overall.recentImportant.forEach { RecordCard(it) { detail(it) } }
+                    value.overall.recentImportant.forEach { RecordCard(it, value.todayScope.calendar) { detail(it) } }
                     OutlinedButton(onClick = onNextDate) { Text("다음 날짜 예시") }
                 }
                 AppRoute.RECORDS -> LoadPanel(records) { value ->
                     if (value.records.isEmpty()) Text("저장 기록 없음 · 샘플")
-                    value.records.forEach { RecordCard(it) { detail(it) } }
+                    value.records.forEach { RecordCard(it, value.scope.calendar) { detail(it) } }
                 }
                 AppRoute.ARCHIVE -> LoadPanel(records) { value ->
                     val important = value.records.filter { it.finalImportance == AutoImportance.IMPORTANT }
                     val review = value.records.filter { it.finalImportance == AutoImportance.REVIEW }
                     Text("중요 ${important.size} · 수동 중요인 제외 유형 포함")
-                    important.forEach { RecordCard(it) { detail(it) } }
+                    important.forEach { RecordCard(it, value.scope.calendar) { detail(it) } }
                     Text("확인 필요 ${review.size}")
-                    review.forEach { RecordCard(it) { detail(it) } }
+                    review.forEach { RecordCard(it, value.scope.calendar) { detail(it) } }
                 }
                 AppRoute.STATISTICS -> LoadPanel(statistics) { value ->
                     val v = value.valueCounts
@@ -150,14 +157,18 @@ private fun <T> LoadPanel(state: LoadState<T>, content: @Composable (T) -> Unit)
     }
 }
 
+private fun AppRoute.icon(): Int = when (this) {
+    AppRoute.HOME -> R.drawable.ic_home
+    AppRoute.RECORDS -> R.drawable.ic_list
+    AppRoute.ARCHIVE -> R.drawable.ic_archive
+    else -> R.drawable.ic_chart
+}
+
 @Composable
-private fun RecordCard(record: NotificationRecord, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(record.content.appLabel ?: record.content.packageName, style = MaterialTheme.typography.labelMedium)
-            Text(record.content.title ?: "제목 미제공")
-            Text("${record.finalImportance ?: "미분류"} · ${record.progress.status}")
-            if (!record.content.isBasic) Text("기본 분석·통계 제외 유형")
-        }
-    }
+private fun RecordCard(record: NotificationRecord, calendar: CalendarContext, onClick: () -> Unit) {
+    val time = formatObservedTime(
+        record.content.firstObservedAt, ZoneId.of(calendar.zoneId), LocalDate.parse(calendar.referenceDate),
+    )
+    val supporting = if (record.content.isBasic) null else "기본 분석·통계 제외 유형"
+    NotificationItem(record, time, onClick, Modifier.clip(MaterialTheme.shapes.small), supporting)
 }

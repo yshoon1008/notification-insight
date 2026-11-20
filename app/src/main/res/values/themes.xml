@@ -1,8 +1,9 @@
 <resources>
     <style name="Theme.NotificationInsight" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/bg_base</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">#F4F7F7</item>
-        <item name="android:navigationBarColor">#F4F7F7</item>
+        <item name="android:statusBarColor">@color/bg_base</item>
+        <item name="android:navigationBarColor">@color/bg_base</item>
     </style>
 </resources>

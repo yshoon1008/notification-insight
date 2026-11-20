@@ -101,6 +101,13 @@ class FakeRuleRepository(private val scenario: StateFlow<SampleScenario>) : Rule
     override fun setAppImportance(context: UserContext, packageName: String, importance: AppImportance): CommandTicket<AppRule> = unconnected()
 }
 
+/** 저장하지 않은 계정처럼 기본값을 보여 준다. 변경은 실제 저장이 아니므로 실패로 돌려준다. */
+class FakeScoringSettingsRepository(private val scenario: StateFlow<SampleScenario>) : ScoringSettingsRepository {
+    override fun observeScoring(context: UserContext): Flow<LoadState<ScoringSettings>> =
+        scenario.map { mode -> sampleState(mode, context) { ScoringSettings.DEFAULT } }
+    override fun setScoring(context: UserContext, settings: ScoringSettings): CommandTicket<ScoringSettings> = unconnected()
+}
+
 private fun values(records: List<NotificationRecord>): ValueCounts {
     val basic = records.filter { it.content.isBasic }
     fun count(importance: AutoImportance?) = basic.count { it.finalImportance == importance }.toLong()

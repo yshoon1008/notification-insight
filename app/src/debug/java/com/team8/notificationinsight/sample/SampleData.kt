@@ -23,9 +23,12 @@ object SampleData {
     ): NotificationRecord {
         val reasons = AnalysisReasons(
             baseScore = 30,
+            scoring = ScoringSettings.DEFAULT,
             appContribution = if (score == 50) 20 else 0,
             increaseContribution = if (score == 70) 40 else 0,
             decreaseContribution = 0,
+            category = null,
+            categoryContribution = 0,
             matchedKeywords = if (score == 70) listOf(MatchedKeyword("sample-keyword", "과제", KeywordDirection.INCREASE)) else emptyList(),
             exceptionReasons = emptySet(),
         )

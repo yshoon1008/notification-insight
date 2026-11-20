@@ -11,6 +11,7 @@ class SampleContainer : AppContainer {
     override val calendar = FakeCalendarRefreshSource()
     override val notifications = FakeNotificationRepository(scenario, calendar)
     override val rules = FakeRuleRepository(scenario)
+    override val scoring = FakeScoringSettingsRepository(scenario)
     override val summaries = FakeSummaryRepository(scenario, calendar)
     override val sessionController: SessionController = object : SessionController {
         override val state: StateFlow<SessionState> = MutableStateFlow(SessionState.SignedOut)

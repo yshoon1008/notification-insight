@@ -63,7 +63,7 @@ class ContractBoundaryTest {
     @Test fun staleAutomaticResultsCannotOverrideManualImportance() {
         val content = NotificationContent("sample", null, "fixture", null, 1, 1, 2, false, false)
         val old = AutomaticAnalysis(70, AutoImportance.IMPORTANT, 1, 1, 1, "1.0", AppImportance.NORMAL,
-            AnalysisReasons(1, 30, 0, 40, 0, emptyList(), emptySet()))
+            AnalysisReasons(2, 30, ScoringSettings.DEFAULT, 0, 40, 0, null, 0, emptyList(), emptySet()))
         val record = NotificationRecord(RecordRef("a", "r"), content, AnalysisProgress(AnalysisStatus.COMPLETED, 2), old, null, null)
         assertNull(record.validAutomaticAnalysis)
         assertNull(record.finalImportance)
@@ -72,6 +72,18 @@ class ContractBoundaryTest {
         assertFalse(excluded.content.isBasic)
         assertEquals(AutoImportance.IMPORTANT, excluded.finalImportance)
         assertNull(excluded.validAutomaticAnalysis)
+    }
+
+    @Test fun scoringSettingsAcceptOnlyFivePointStepsInsideTheSpecRanges() {
+        assertEquals(ScoringSettings(keywordPoints = 40, appPoints = 20, categoryPoints = 5), ScoringSettings.DEFAULT)
+        assertTrue(ScoringSettings.DEFAULT.isValid)
+        assertTrue(ScoringSettings(0, 0, 0).isValid)
+        assertTrue(ScoringSettings(50, 50, 20).isValid)
+        assertFalse(ScoringSettings(55, 20, 5).isValid)
+        assertFalse(ScoringSettings(40, 55, 5).isValid)
+        assertFalse(ScoringSettings(40, 20, 25).isValid)
+        assertFalse(ScoringSettings(42, 20, 5).isValid)
+        assertFalse(ScoringSettings(-5, 20, 5).isValid)
     }
 
     private fun readySnapshot() = CollectionSnapshot(

@@ -52,6 +52,13 @@ class SampleContractTest {
         assertEquals(LoadState.Loading, summaries.observeHome(SampleData.context, "home").first())
     }
 
+    @Test fun unsetScoringIsTheDefaultButAFailedReadStaysAnError() = runBlocking {
+        val scoring = FakeScoringSettingsRepository(mode)
+        assertEquals(LoadState.Content(ScoringSettings.DEFAULT), scoring.observeScoring(SampleData.context).first())
+        mode.value = SampleScenario.ERROR
+        assertTrue(scoring.observeScoring(SampleData.context).first() is LoadState.Error)
+    }
+
     @Test fun aDifferentOwnerOrContextCannotReadTheFixtures() = runBlocking {
         val wrongOwner = UserContext("other", SampleData.context.contextId)
         val wrongContext = SampleData.context.copy(contextId = "new-context")

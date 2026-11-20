@@ -9,6 +9,7 @@ interface AppContainer {
     val collectionController: CollectionController
     val notifications: NotificationRepository
     val rules: RuleRepository
+    val scoring: ScoringSettingsRepository
     val summaries: SummaryRepository
     val calendar: CalendarRefreshSource
 }

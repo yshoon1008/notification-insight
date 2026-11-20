@@ -109,7 +109,7 @@ fun AppShell(
                         Text("최종 판정: ${record.finalImportance ?: "미분류"}")
                         Text("분석 상태: ${record.progress.status}")
                         Text("판정 출처: " + if (record.userImportance != null) "사용자" else "자동/없음")
-                        record.validAutomaticAnalysis?.let { Text("참고 점수 ${it.score} · 규칙 ${it.algorithmVersion}") }
+                        record.validAutomaticAnalysis?.let { Text("참고 점수 ${it.score ?: "없음"} · 규칙 ${it.algorithmVersion}") }
                         Text("반응: ${record.reactionState}")
                         Text("수동 판정·삭제·재분석 연결은 후속 작업입니다.")
                     }

@@ -17,6 +17,8 @@ data class PostedObservation(
     val isOngoing: Boolean,
     val observedAt: EpochMillis,
     val monotonicMillis: DurationMillis? = null,
+    /** Notification.category 원래 값(명세 1.1 8.1). 앱이 붙이지 않으면 null. */
+    val category: String? = null,
 ) {
     override fun toString(): String = "PostedObservation(REDACTED)"
 }

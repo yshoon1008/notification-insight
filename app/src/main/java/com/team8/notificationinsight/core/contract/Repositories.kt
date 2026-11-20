@@ -19,6 +19,16 @@ interface RuleRepository {
     fun deleteKeyword(context: UserContext, keywordId: String): CommandTicket<Unit>
     fun setAppImportance(context: UserContext, packageName: String, importance: AppImportance): CommandTicket<AppRule>
 }
+/**
+ * 판정 기준 점수 저장·조회(명세 1.1 7.3, CFG-01~06). 키워드·앱 중요도와 따로 UID별로 저장한다.
+ * observe: 저장한 적 없으면 Content(ScoringSettings.DEFAULT), 읽기 실패는 Error. 실패를 기본값으로 바꾸지 않는다.
+ * set: 범위·5점 단위를 벗어나면 Rejected(INVALID_INPUT). 저장 성공 뒤 새로 시작하는 분석부터 적용하고 과거 기록은 다시 계산하지 않는다.
+ * 기본값 복원은 set(ScoringSettings.DEFAULT)이다.
+ */
+interface ScoringSettingsRepository {
+    fun observeScoring(context: UserContext): Flow<LoadState<ScoringSettings>>
+    fun setScoring(context: UserContext, settings: ScoringSettings): CommandTicket<ScoringSettings>
+}
 interface SummaryRepository {
     fun observeHome(context: UserContext, queryId: String): Flow<LoadState<HomeSnapshot>>
     fun observeStatistics(context: UserContext, period: StatisticsPeriod, queryId: String): Flow<LoadState<StatisticsSnapshot>>

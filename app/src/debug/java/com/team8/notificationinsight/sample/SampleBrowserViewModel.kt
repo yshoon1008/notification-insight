@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.team8.notificationinsight.core.contract.*
 import com.team8.notificationinsight.core.model.*
+import com.team8.notificationinsight.ui.home.HomeUiState
+import com.team8.notificationinsight.ui.home.observeHomeUi
 import java.util.UUID
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -15,6 +17,9 @@ class SampleBrowserViewModel : ViewModel() {
     val scenario = container.scenario.asStateFlow()
     val home = container.summaries.observeHome(SampleData.context, "$queryPrefix-home")
         .stateIn(viewModelScope, sharing, LoadState.Loading)
+    private val homeQueryIds = MutableStateFlow("$queryPrefix-home-0")
+    val homeUi = observeHomeUi(SampleData.context, container.summaries, container.calendar, homeQueryIds)
+        .stateIn(viewModelScope, sharing, HomeUiState())
     val records = container.notifications.observeRecords(SampleData.context, RecordQuery("$queryPrefix-records"))
         .stateIn(viewModelScope, sharing, LoadState.Loading)
     val statistics = container.summaries.observeStatistics(SampleData.context, StatisticsPeriod.TODAY, "$queryPrefix-statistics")
@@ -24,6 +29,7 @@ class SampleBrowserViewModel : ViewModel() {
     private val lastCommand = MutableStateFlow("명령 결과 예시 · 실제 저장 아님")
     val commandStatus = lastCommand.asStateFlow()
 
+    fun retryHome() { homeQueryIds.value = "$queryPrefix-home-" + UUID.randomUUID() }
     fun selectScenario(name: String) { container.scenario.value = SampleScenario.valueOf(name) }
     fun nextDate() = container.calendar.nextDay()
     fun showCommandExample(name: String) {

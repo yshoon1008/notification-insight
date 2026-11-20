@@ -8,6 +8,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
@@ -16,6 +18,8 @@ import com.team8.notificationinsight.app.navigation.AppRoute
 import com.team8.notificationinsight.R
 import com.team8.notificationinsight.core.model.*
 import com.team8.notificationinsight.ui.component.NotificationItem
+import com.team8.notificationinsight.ui.home.HomeScreen
+import com.team8.notificationinsight.ui.home.HomeUiState
 import com.team8.notificationinsight.ui.format.formatObservedTime
 import java.time.LocalDate
 import java.time.ZoneId
@@ -23,7 +27,7 @@ import java.time.ZoneId
 /** Development screen browser. Production auth gating and return-context routing are T-17. */
 @Composable
 fun AppShell(
-    home: LoadState<HomeSnapshot>,
+    home: HomeUiState,
     records: LoadState<RecordListSnapshot>,
     statistics: LoadState<StatisticsSnapshot>,
     rules: LoadState<RuleCatalog>,
@@ -32,6 +36,7 @@ fun AppShell(
     onScenario: (String) -> Unit,
     onNextDate: () -> Unit,
     onCommand: (String) -> Unit,
+    onRetryHome: () -> Unit = {},
 ) {
     var stack by rememberSaveable { mutableStateOf(listOf(AppRoute.HOME.name)) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -53,6 +58,33 @@ fun AppShell(
             }
         },
     ) { padding ->
+        if (route == AppRoute.HOME) {
+            // 홈은 실제 화면 컴포넌트로 그린다. 위 줄은 샘플 상태를 바꾸는 개발용 막대다.
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    listOf("CONTENT" to "정상", "EMPTY" to "빈 결과", "LOADING" to "로딩", "ERROR" to "오류").forEach { (mode, label) ->
+                        FilterChip(selected = scenario == mode, onClick = { onScenario(mode) }, label = { Text(label) })
+                    }
+                    TextButton(onClick = onNextDate) { Text("다음 날짜") }
+                }
+                HomeScreen(
+                    state = home,
+                    onOpenList = { target -> open(if (target.archiveArea != null) AppRoute.ARCHIVE else AppRoute.RECORDS) },
+                    onOpenRecord = { id -> selectedId = id; open(AppRoute.RECORD_DETAIL) },
+                    onOpenKeywords = { open(AppRoute.KEYWORDS) },
+                    onSearch = { open(AppRoute.RECORDS) },
+                    onSettings = { open(AppRoute.SETTINGS) },
+                    onRetry = onRetryHome,
+                    modifier = Modifier.weight(1f),
+                    sampleNotice = "샘플 데이터 · 실제 수집 아님",
+                )
+            }
+            return@Scaffold
+        }
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -76,15 +108,6 @@ fun AppShell(
             HorizontalDivider()
             Text(route.label, style = MaterialTheme.typography.titleLarge)
             when (route) {
-                AppRoute.HOME -> LoadPanel(home) { value ->
-                    Text("${value.todayScope.calendar.referenceDate} · ${value.todayScope.calendar.zoneId}")
-                    Text("오늘 전체 ${value.today.t} · 전체 중요 ${value.today.a}")
-                    Text("기본 대상 ${value.today.n} · 중요 ${value.today.i} · 제외 ${value.today.x}")
-                    Text("전체 기간 중요 ${value.overall.importantCount} · 키워드 ${value.overall.keywordCount}")
-                    Text("최근 중요", style = MaterialTheme.typography.titleMedium)
-                    value.overall.recentImportant.forEach { RecordCard(it, value.todayScope.calendar) { detail(it) } }
-                    OutlinedButton(onClick = onNextDate) { Text("다음 날짜 예시") }
-                }
                 AppRoute.RECORDS -> LoadPanel(records) { value ->
                     if (value.records.isEmpty()) Text("저장 기록 없음 · 샘플")
                     value.records.forEach { RecordCard(it, value.scope.calendar) { detail(it) } }

@@ -39,6 +39,7 @@ fun CategoryCard(
     valueText: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val colors = AppTheme.colors
     val (iconTint: Color, iconBackground: Color) = when (tone) {
@@ -50,8 +51,13 @@ fun CategoryCard(
     Card(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
+        enabled = enabled,
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        // 이동만 막고 모양은 그대로 둔다. 숫자가 흐려지면 값이 틀린 것처럼 보여서.
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            disabledContainerColor = MaterialTheme.colorScheme.surface,
+        ),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Box(Modifier.size(40.dp).background(iconBackground, CircleShape), contentAlignment = Alignment.Center) {

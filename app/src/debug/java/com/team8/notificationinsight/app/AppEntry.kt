@@ -35,7 +35,7 @@ import com.team8.notificationinsight.sample.SampleBrowserViewModel
 @Composable
 fun AppEntry() {
     val model: SampleBrowserViewModel = viewModel()
-    val home by model.home.collectAsStateWithLifecycle()
+    val home by model.homeUi.collectAsStateWithLifecycle()
     val records by model.records.collectAsStateWithLifecycle()
     val statistics by model.statistics.collectAsStateWithLifecycle()
     val rules by model.rules.collectAsStateWithLifecycle()
@@ -82,7 +82,7 @@ fun AppEntry() {
                 TextButton(onClick = { activeProbe = "catalog" }) { Text(stringResource(R.string.catalog_entry)) }
                 Box(Modifier.weight(1f)) {
                     AppShell(home, records, statistics, rules, scenario.name, command,
-                        model::selectScenario, model::nextDate, model::showCommandExample)
+                        model::selectScenario, model::nextDate, model::showCommandExample, model::retryHome)
                 }
             }
         }

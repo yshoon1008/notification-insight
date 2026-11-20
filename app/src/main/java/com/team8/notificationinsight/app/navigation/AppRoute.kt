@@ -15,4 +15,5 @@ enum class AppRoute(val path: String, val label: String, val owner: String) {
     SETTINGS("settings", "설정", "양승훈"),
     KEYWORDS("keywords", "키워드", "진승재"),
     APP_IMPORTANCE("app_importance", "앱 중요도", "김현우"),
+    SCORING_CRITERIA("scoring_criteria", "판정 기준", "김현우"),
 }

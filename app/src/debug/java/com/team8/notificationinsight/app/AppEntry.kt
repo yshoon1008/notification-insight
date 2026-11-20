@@ -30,7 +30,14 @@ import com.team8.notificationinsight.probe.AppCatalogProbeViewModel
 import com.team8.notificationinsight.probe.NotificationAccessProbeScreen
 import com.team8.notificationinsight.probe.NotificationAccessProbeViewModel
 import com.team8.notificationinsight.probe.ProbeConnectionState
+import com.team8.notificationinsight.app.navigation.AppRoute
 import com.team8.notificationinsight.sample.SampleBrowserViewModel
+import com.team8.notificationinsight.sample.SampleContainer
+import com.team8.notificationinsight.sample.SampleData
+import com.team8.notificationinsight.ui.settings.AppImportanceScreen
+import com.team8.notificationinsight.ui.settings.AppImportanceViewModel
+import com.team8.notificationinsight.ui.settings.ScoringSettingsScreen
+import com.team8.notificationinsight.ui.settings.ScoringSettingsViewModel
 
 @Composable
 fun AppEntry() {
@@ -82,9 +89,32 @@ fun AppEntry() {
                 TextButton(onClick = { activeProbe = "catalog" }) { Text(stringResource(R.string.catalog_entry)) }
                 Box(Modifier.weight(1f)) {
                     AppShell(home, records, statistics, rules, scenario.name, command,
-                        model::selectScenario, model::nextDate, model::showCommandExample, model::retryHome)
+                        model::selectScenario, model::nextDate, model::showCommandExample, model::retryHome,
+                        settingsScreens = sampleSettingsScreens(model.container))
                 }
             }
         }
     }
 }
+
+private const val SAMPLE_NOTICE = "샘플 · 메모리 저장"
+
+/** 판정 기준·앱 중요도를 실제 화면·ViewModel·저장소 코드로 그린다. 저장 경계만 메모리 샘플이다. */
+private fun sampleSettingsScreens(container: SampleContainer): Map<AppRoute, @Composable (() -> Unit) -> Unit> = mapOf(
+    AppRoute.SCORING_CRITERIA to { onBack ->
+        val vm: ScoringSettingsViewModel = viewModel(
+            factory = viewModelFactory { initializer { ScoringSettingsViewModel(SampleData.context, container.scoring) } },
+        )
+        val state by vm.state.collectAsStateWithLifecycle()
+        ScoringSettingsScreen(state, vm::step, vm::useDefaults, vm::save, vm::retry, onBack, sampleNotice = SAMPLE_NOTICE)
+    },
+    AppRoute.APP_IMPORTANCE to { onBack ->
+        val vm: AppImportanceViewModel = viewModel(
+            factory = viewModelFactory {
+                initializer { AppImportanceViewModel(SampleData.context, container.rules, container.appCatalog, container.scoring) }
+            },
+        )
+        val state by vm.state.collectAsStateWithLifecycle()
+        AppImportanceScreen(state, vm::setImportance, vm::retry, onBack, sampleNotice = SAMPLE_NOTICE)
+    },
+)

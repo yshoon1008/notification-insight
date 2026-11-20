@@ -37,6 +37,8 @@ fun AppShell(
     onNextDate: () -> Unit,
     onCommand: (String) -> Unit,
     onRetryHome: () -> Unit = {},
+    /** 실제 화면 컴포넌트로 그리는 설정 하위 화면. 인자는 뒤로 가기 콜백. */
+    settingsScreens: Map<AppRoute, @Composable (onBack: () -> Unit) -> Unit> = emptyMap(),
 ) {
     var stack by rememberSaveable { mutableStateOf(listOf(AppRoute.HOME.name)) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -83,6 +85,11 @@ fun AppShell(
                     sampleNotice = "샘플 데이터 · 실제 수집 아님",
                 )
             }
+            return@Scaffold
+        }
+        val settingsScreen = settingsScreens[route]
+        if (settingsScreen != null) {
+            Box(Modifier.fillMaxSize().padding(padding)) { settingsScreen { stack = stack.dropLast(1) } }
             return@Scaffold
         }
         Column(
@@ -144,7 +151,7 @@ fun AppShell(
                         Text("수동 판정·삭제·재분석 연결은 후속 작업입니다.")
                     }
                 }
-                AppRoute.KEYWORDS, AppRoute.APP_IMPORTANCE -> LoadPanel(rules) { value ->
+                AppRoute.KEYWORDS -> LoadPanel(rules) { value ->
                     value.keywords.forEach { Text("관심 문구: ${it.phrase} · ${it.direction}") }
                     value.appRules.forEach { Text("앱: ${it.label ?: it.packageName} · ${it.importance}") }
                     Text("읽기 전용 예시 · 실제 규칙 CRUD는 미연결")

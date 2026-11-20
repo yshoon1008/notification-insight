@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 class SampleBrowserViewModel : ViewModel() {
-    private val container = SampleContainer()
+    val container = SampleContainer()
     private val queryPrefix = UUID.randomUUID().toString()
     private val sharing = SharingStarted.WhileSubscribed(5_000)
     val scenario = container.scenario.asStateFlow()

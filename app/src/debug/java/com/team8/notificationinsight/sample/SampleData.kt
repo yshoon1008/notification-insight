@@ -10,6 +10,17 @@ object SampleData {
     val observedAt = Instant.parse("2026-11-05T00:00:00Z").toEpochMilli()
     val readAt = observedAt + 60_000
     val keyword = KeywordRule(KeywordRef(context.ownerUid, "sample-keyword"), "과제", "과제", KeywordDirection.INCREASE, true)
+    /** 앱 중요도 화면용 합성 앱 목록. 패키지 이름은 실제 앱과 겹치지 않게 sample.로 시작한다. */
+    val apps = listOf(
+        AppDescriptor("sample.school", "샘플 학교"),
+        AppDescriptor("sample.chat", "샘플 대화"),
+        AppDescriptor("sample.shop", "샘플 쇼핑"),
+        AppDescriptor("sample.monitor", "샘플 상태"),
+    )
+    /** 처음 보여 줄 앱 중요도. sample.retired는 앱 목록에서 사라졌지만 설정이 남은 예시다. */
+    val appImportance = mapOf(
+        context.ownerUid to mapOf("sample.shop" to AppImportance.LOW, "sample.retired" to AppImportance.HIGH),
+    )
     val rules = RuleCatalog(
         listOf(keyword),
         listOf(AppRule("sample.school", "샘플 학교", AppImportance.NORMAL)),

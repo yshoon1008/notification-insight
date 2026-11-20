@@ -1,6 +1,10 @@
 package com.team8.notificationinsight.sample
 
 import com.team8.notificationinsight.core.model.*
+import com.team8.notificationinsight.data.settings.LocalScoringSettingsRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -53,10 +57,12 @@ class SampleContractTest {
     }
 
     @Test fun unsetScoringIsTheDefaultButAFailedReadStaysAnError() = runBlocking {
-        val scoring = FakeScoringSettingsRepository(mode)
-        assertEquals(LoadState.Content(ScoringSettings.DEFAULT), scoring.observeScoring(SampleData.context).first())
+        val scope = CoroutineScope(SupervisorJob())
+        val scoring = LocalScoringSettingsRepository(InMemoryScoringSettingsStore(mode), scope)
+        assertEquals(LoadState.Content(ScoringSettings.DEFAULT), scoring.observeScoring(SampleData.context).first { it !is LoadState.Loading })
         mode.value = SampleScenario.ERROR
-        assertTrue(scoring.observeScoring(SampleData.context).first() is LoadState.Error)
+        assertTrue(scoring.observeScoring(SampleData.context).first { it !is LoadState.Loading } is LoadState.Error)
+        scope.cancel()
     }
 
     @Test fun aDifferentOwnerOrContextCannotReadTheFixtures() = runBlocking {

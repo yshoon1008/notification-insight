@@ -1,0 +1,5 @@
+<resources>
+    <!-- 창 배경·시스템 바용. 피그마 토큰 bg/base, brand/primary와 같은 값(ui/theme/Color.kt). -->
+    <color name="bg_base">#F6F6F6</color>
+    <color name="brand_primary">#1A1A1A</color>
+</resources>

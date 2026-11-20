@@ -4,7 +4,11 @@ import com.team8.notificationinsight.core.contract.AppCatalogPort
 import com.team8.notificationinsight.core.contract.CommandResult
 import com.team8.notificationinsight.core.model.AppDescriptor
 import com.team8.notificationinsight.core.model.AppImportance
+import com.team8.notificationinsight.core.model.KeywordRef
+import com.team8.notificationinsight.core.model.KeywordRule
 import com.team8.notificationinsight.core.model.ScoringSettings
+import com.team8.notificationinsight.data.rules.KeywordStore
+import com.team8.notificationinsight.data.rules.StoredKeywords
 import com.team8.notificationinsight.data.settings.AppImportanceStore
 import com.team8.notificationinsight.data.settings.ScoringSettingsStore
 import java.io.IOException
@@ -58,4 +62,37 @@ class InMemoryAppImportanceStore(
 class SampleAppCatalogPort(private val scenario: StateFlow<SampleScenario>) : AppCatalogPort {
     override suspend fun loadVisibleApps(): CommandResult<List<AppDescriptor>> =
         CommandResult.Applied(if (scenario.value == SampleScenario.EMPTY) emptyList() else SampleData.apps)
+}
+
+/** 키워드 메모리 저장 경계. 샘플 키워드를 지우면 추천 칩(KEY-10)이 보인다. */
+class InMemoryKeywordStore(
+    private val scenario: StateFlow<SampleScenario>,
+    initial: List<KeywordRule> = emptyList(),
+) : KeywordStore {
+    private val values = MutableStateFlow(StoredKeywords(initial, rulesRevision = 1))
+
+    override fun observe(ownerUid: String): Flow<StoredKeywords> =
+        values.map { stored ->
+            val mine = stored.keywords.filter { it.ref.ownerUid == ownerUid }
+            StoredKeywords(mine.sortedWith(compareBy({ it.normalizedPhrase }, { it.ref.keywordId })), stored.rulesRevision)
+        }.distinctUntilChanged().followScenario(scenario)
+
+    override suspend fun insert(rule: KeywordRule) = write { it + rule }
+    override suspend fun update(rule: KeywordRule): Boolean {
+        if (values.value.keywords.none { it.ref == rule.ref }) return false
+        write { all -> all.map { if (it.ref == rule.ref) rule else it } }
+        return true
+    }
+
+    override suspend fun delete(ownerUid: String, keywordId: String): Boolean {
+        val ref = KeywordRef(ownerUid, keywordId)
+        if (values.value.keywords.none { it.ref == ref }) return false
+        write { all -> all.filter { it.ref != ref } }
+        return true
+    }
+
+    private fun write(change: (List<KeywordRule>) -> List<KeywordRule>) {
+        if (scenario.value == SampleScenario.ERROR) throw IOException("sample write failure")
+        values.update { StoredKeywords(change(it.keywords), it.rulesRevision + 1) }
+    }
 }

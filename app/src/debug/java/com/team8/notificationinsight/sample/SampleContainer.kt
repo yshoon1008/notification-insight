@@ -3,6 +3,7 @@ package com.team8.notificationinsight.sample
 import com.team8.notificationinsight.app.AppContainer
 import com.team8.notificationinsight.core.contract.*
 import com.team8.notificationinsight.core.model.*
+import com.team8.notificationinsight.data.rules.LocalRuleRepository
 import com.team8.notificationinsight.data.settings.AppImportanceSettings
 import com.team8.notificationinsight.data.settings.LocalScoringSettingsRepository
 import kotlinx.coroutines.CoroutineScope
@@ -19,7 +20,7 @@ class SampleContainer : AppContainer {
     private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val appImportance = AppImportanceSettings(InMemoryAppImportanceStore(scenario, SampleData.appImportance), storeScope)
     val appCatalog = SampleAppCatalogPort(scenario)
-    override val rules = FakeRuleRepository(scenario, appImportance)
+    override val rules = LocalRuleRepository(InMemoryKeywordStore(scenario, listOf(SampleData.keyword)), appImportance, storeScope)
     override val scoring = LocalScoringSettingsRepository(InMemoryScoringSettingsStore(scenario), storeScope)
     override val summaries = FakeSummaryRepository(scenario, calendar)
     override val sessionController: SessionController = object : SessionController {

@@ -34,6 +34,8 @@ import com.team8.notificationinsight.app.navigation.AppRoute
 import com.team8.notificationinsight.sample.SampleBrowserViewModel
 import com.team8.notificationinsight.sample.SampleContainer
 import com.team8.notificationinsight.sample.SampleData
+import com.team8.notificationinsight.ui.keywords.KeywordScreen
+import com.team8.notificationinsight.ui.keywords.KeywordViewModel
 import com.team8.notificationinsight.ui.settings.AppImportanceScreen
 import com.team8.notificationinsight.ui.settings.AppImportanceViewModel
 import com.team8.notificationinsight.ui.settings.ScoringSettingsScreen
@@ -99,7 +101,7 @@ fun AppEntry() {
 
 private const val SAMPLE_NOTICE = "샘플 · 메모리 저장"
 
-/** 판정 기준·앱 중요도를 실제 화면·ViewModel·저장소 코드로 그린다. 저장 경계만 메모리 샘플이다. */
+/** 판정 기준·앱 중요도·키워드를 실제 화면·ViewModel·저장소 코드로 그린다. 저장 경계만 메모리 샘플이다. */
 private fun sampleSettingsScreens(container: SampleContainer): Map<AppRoute, @Composable (() -> Unit) -> Unit> = mapOf(
     AppRoute.SCORING_CRITERIA to { onBack ->
         val vm: ScoringSettingsViewModel = viewModel(
@@ -116,5 +118,12 @@ private fun sampleSettingsScreens(container: SampleContainer): Map<AppRoute, @Co
         )
         val state by vm.state.collectAsStateWithLifecycle()
         AppImportanceScreen(state, vm::setImportance, vm::retry, onBack, sampleNotice = SAMPLE_NOTICE)
+    },
+    AppRoute.KEYWORDS to { onBack ->
+        val vm: KeywordViewModel = viewModel(
+            factory = viewModelFactory { initializer { KeywordViewModel(SampleData.context, container.rules) } },
+        )
+        val state by vm.state.collectAsStateWithLifecycle()
+        KeywordScreen(state, vm, onBack, sampleNotice = SAMPLE_NOTICE)
     },
 )

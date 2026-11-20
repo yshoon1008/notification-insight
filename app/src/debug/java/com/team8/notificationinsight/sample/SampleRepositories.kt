@@ -3,7 +3,6 @@ package com.team8.notificationinsight.sample
 import com.team8.notificationinsight.core.contract.*
 import com.team8.notificationinsight.core.model.*
 import com.team8.notificationinsight.core.time.CalendarRefreshSource
-import com.team8.notificationinsight.data.settings.AppImportanceSettings
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.flow.*
@@ -90,34 +89,6 @@ class FakeNotificationRepository(
     override fun deleteRecord(context: UserContext, recordId: String): CommandTicket<DeleteReceipt> = unconnected()
     override fun deleteAll(context: UserContext): CommandTicket<DeleteReceipt> = unconnected()
     override fun retryAnalysis(context: UserContext, recordId: String): CommandTicket<AnalysisAttemptRef> = unconnected()
-}
-
-/**
- * 키워드는 읽기 전용 합성 자료. 앱 중요도는 [AppImportanceSettings]에 넘긴다.
- * 실제 RuleRepository(진승재 님)도 앱 중요도를 같은 방식으로 넘기면 된다.
- */
-class FakeRuleRepository(
-    private val scenario: StateFlow<SampleScenario>,
-    private val appImportance: AppImportanceSettings? = null,
-) : RuleRepository {
-    override fun observeRules(context: UserContext): Flow<LoadState<RuleCatalog>> {
-        val keywords = scenario.map { mode -> sampleState(mode, context) { empty -> if (empty) RuleCatalog(emptyList(), emptyList(), 1) else SampleData.rules } }
-        val apps = appImportance?.observeAppRules(context) ?: return keywords
-        return combine(keywords, apps) { catalog, appRules ->
-            when {
-                catalog !is LoadState.Content -> catalog
-                appRules is LoadState.Content -> LoadState.Content(catalog.value.copy(appRules = appRules.value))
-                appRules is LoadState.Error -> appRules
-                else -> LoadState.Loading
-            }
-        }
-    }
-    override fun createKeyword(context: UserContext, draft: KeywordDraft): CommandTicket<KeywordRule> = unconnected()
-    override fun updateKeyword(context: UserContext, keywordId: String, patch: KeywordPatch): CommandTicket<KeywordRule> = unconnected()
-    override fun setKeywordEnabled(context: UserContext, keywordId: String, enabled: Boolean): CommandTicket<KeywordRule> = unconnected()
-    override fun deleteKeyword(context: UserContext, keywordId: String): CommandTicket<Unit> = unconnected()
-    override fun setAppImportance(context: UserContext, packageName: String, importance: AppImportance): CommandTicket<AppRule> =
-        appImportance?.setAppImportance(context, packageName, importance) ?: unconnected()
 }
 
 private fun values(records: List<NotificationRecord>): ValueCounts {

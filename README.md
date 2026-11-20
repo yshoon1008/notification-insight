@@ -65,7 +65,9 @@ debug 앱 상단의 **알림 권한·연결 확인**을 누르면 개발용 확�
 | --- | --- |
 | app/src/main/.../core/model | 공통 식별자·값·상태·조회 모델 |
 | app/src/main/.../core/contract | 명령 티켓·컨트롤러·저장소·분석기·플랫폼 계약 |
+| app/src/main/.../core/text | 키워드 문구 공통 함수(표시·비교 문구, 제목·본문 일치) |
 | app/src/main/.../core/time | 날짜 갱신 소스 인터페이스 |
+| app/src/main/.../analysis | 규칙 점수 분석기(ImportanceAnalyzer 구현)·알림 분류 신호 |
 | app/src/main/.../platform/catalog | 런처 앱 조회와 필터·표시명 정책 |
 | app/src/main/.../app | UI 주입 경계·개발 브라우저·논리 경로·복귀 문맥 |
 | app/src/main/.../data/analysis | 내부 분석 저장 경계 |

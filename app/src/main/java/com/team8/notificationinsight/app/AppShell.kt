@@ -39,6 +39,10 @@ fun AppShell(
     onRetryHome: () -> Unit = {},
     /** 실제 화면 컴포넌트로 그리는 설정 하위 화면. 인자는 뒤로 가기 콜백. */
     settingsScreens: Map<AppRoute, @Composable (onBack: () -> Unit) -> Unit> = emptyMap(),
+    /** 실제 알림 상세 화면. 인자는 기록 ID와 뒤로 가기 콜백. 없으면 아래 예시 화면을 그린다. */
+    detailScreen: (@Composable (recordId: String, onBack: () -> Unit) -> Unit)? = null,
+    /** 실제 보관함 화면. 인자는 상세 열기 콜백. */
+    archiveScreen: (@Composable (onOpenRecord: (String) -> Unit) -> Unit)? = null,
 ) {
     var stack by rememberSaveable { mutableStateOf(listOf(AppRoute.HOME.name)) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -85,6 +89,15 @@ fun AppShell(
                     sampleNotice = "샘플 데이터 · 실제 수집 아님",
                 )
             }
+            return@Scaffold
+        }
+        val recordId = selectedId
+        if (route == AppRoute.RECORD_DETAIL && detailScreen != null && recordId != null) {
+            Box(Modifier.fillMaxSize().padding(padding)) { detailScreen(recordId) { stack = stack.dropLast(1) } }
+            return@Scaffold
+        }
+        if (route == AppRoute.ARCHIVE && archiveScreen != null) {
+            Box(Modifier.fillMaxSize().padding(padding)) { archiveScreen { id -> selectedId = id; open(AppRoute.RECORD_DETAIL) } }
             return@Scaffold
         }
         val settingsScreen = settingsScreens[route]

@@ -3,6 +3,7 @@ package com.team8.notificationinsight.sample
 import com.team8.notificationinsight.app.AppContainer
 import com.team8.notificationinsight.core.contract.*
 import com.team8.notificationinsight.core.model.*
+import com.team8.notificationinsight.data.auth.FirebaseSessionController
 import com.team8.notificationinsight.data.rules.LocalRuleRepository
 import com.team8.notificationinsight.data.settings.AppImportanceSettings
 import com.team8.notificationinsight.data.settings.LocalScoringSettingsRepository
@@ -11,7 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.*
 
-/** The only injected implementation in debug. No listener, Room DB, or Firebase adapter exists. */
+/** The only injected implementation in debug. No listener or Room DB exists; auth is the real Firebase adapter. */
 class SampleContainer : AppContainer {
     val scenario = MutableStateFlow(SampleScenario.CONTENT)
     override val calendar = FakeCalendarRefreshSource()
@@ -23,13 +24,8 @@ class SampleContainer : AppContainer {
     override val rules = LocalRuleRepository(InMemoryKeywordStore(scenario, listOf(SampleData.keyword)), appImportance, storeScope)
     override val scoring = LocalScoringSettingsRepository(InMemoryScoringSettingsStore(scenario), storeScope)
     override val summaries = FakeSummaryRepository(scenario, calendar)
-    override val sessionController: SessionController = object : SessionController {
-        override val state: StateFlow<SessionState> = MutableStateFlow(SessionState.SignedOut)
-        override fun signIn(input: EmailPasswordInput): CommandTicket<UserContext> = unconnected()
-        override fun signUp(input: SignUpInput): CommandTicket<UserContext> = unconnected()
-        override fun retrySessionCheck(): CommandTicket<Unit> = unconnected()
-        override fun signOut(context: UserContext): CommandTicket<SignOutReceipt> = unconnected()
-    }
+    /** 실제 Firebase 인증. 처음 쓸 때 만든다(단위 테스트는 Firebase를 건드리지 않게). */
+    override val sessionController: SessionController by lazy { FirebaseSessionController.create() }
     override val collectionController: CollectionController = object : CollectionController {
         override val state: StateFlow<CollectionSnapshot> = MutableStateFlow(CollectionSnapshot())
         override fun requestStart(context: UserContext): CommandTicket<CollectionSnapshot> = unconnected()

@@ -42,3 +42,7 @@ fun keywordMessage(result: CommandResult<*>): String? = when (result) {
     }
     is CommandResult.Failed -> "저장하지 못했어요. 기존 값을 그대로 둬요."
 }
+
+/** 저장 뒤 입력창을 닫을지. 성공이나 이미 삭제된 대상이면 닫고, 거절·실패면 입력을 지키려고 열어 둔다(KEY-03·09). */
+fun closesEditor(result: CommandResult<*>): Boolean =
+    result is CommandResult.Applied || (result as? CommandResult.Rejected)?.reason?.code == AppCode.NOT_FOUND

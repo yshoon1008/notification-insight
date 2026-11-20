@@ -34,7 +34,15 @@ import com.team8.notificationinsight.app.navigation.AppRoute
 import com.team8.notificationinsight.sample.SampleBrowserViewModel
 import com.team8.notificationinsight.sample.SampleContainer
 import com.team8.notificationinsight.sample.SampleData
+import com.team8.notificationinsight.core.model.ArchiveArea
+import com.team8.notificationinsight.ui.archive.ArchiveScreen
+import com.team8.notificationinsight.ui.archive.ArchiveViewModel
+import com.team8.notificationinsight.ui.auth.AuthMode
+import com.team8.notificationinsight.ui.auth.AuthScreen
+import com.team8.notificationinsight.ui.auth.AuthViewModel
 import com.team8.notificationinsight.ui.keywords.KeywordScreen
+import com.team8.notificationinsight.ui.record.RecordDetailScreen
+import com.team8.notificationinsight.ui.record.RecordDetailViewModel
 import com.team8.notificationinsight.ui.keywords.KeywordViewModel
 import com.team8.notificationinsight.ui.settings.AppImportanceScreen
 import com.team8.notificationinsight.ui.settings.AppImportanceViewModel
@@ -92,7 +100,9 @@ fun AppEntry() {
                 Box(Modifier.weight(1f)) {
                     AppShell(home, records, statistics, rules, scenario.name, command,
                         model::selectScenario, model::nextDate, model::showCommandExample, model::retryHome,
-                        settingsScreens = sampleSettingsScreens(model.container))
+                        settingsScreens = sampleSettingsScreens(model.container),
+                        detailScreen = { id, onBack -> SampleDetail(model.container, id, onBack) },
+                        archiveScreen = { onOpen -> SampleArchive(model.container, onOpen) })
                 }
             }
         }
@@ -126,4 +136,33 @@ private fun sampleSettingsScreens(container: SampleContainer): Map<AppRoute, @Co
         val state by vm.state.collectAsStateWithLifecycle()
         KeywordScreen(state, vm, onBack, sampleNotice = SAMPLE_NOTICE)
     },
+    AppRoute.LOGIN to { onBack -> Auth(container, AuthMode.SIGN_IN, onBack) },
+    AppRoute.SIGNUP to { onBack -> Auth(container, AuthMode.SIGN_UP, onBack) },
 )
+
+/** 로그인·가입은 샘플이 아니라 실제 Firebase에 붙는다. */
+@Composable
+private fun Auth(container: SampleContainer, mode: AuthMode, onBack: () -> Unit) {
+    val vm: AuthViewModel = viewModel(key = "auth-$mode", factory = viewModelFactory { initializer { AuthViewModel(container.sessionController, mode) } })
+    val form by vm.form.collectAsStateWithLifecycle()
+    val session by vm.sessionState.collectAsStateWithLifecycle()
+    AuthScreen(form, session, vm, onBack)
+}
+
+@Composable
+private fun SampleDetail(container: SampleContainer, recordId: String, onBack: () -> Unit) {
+    val vm: RecordDetailViewModel = viewModel(
+        key = "detail-$recordId",
+        factory = viewModelFactory { initializer { RecordDetailViewModel(SampleData.context, recordId, container.notifications, container.calendar) } },
+    )
+    val state by vm.state.collectAsStateWithLifecycle()
+    RecordDetailScreen(state, vm, onBack, sampleNotice = "샘플")
+}
+
+@Composable
+private fun SampleArchive(container: SampleContainer, onOpen: (String) -> Unit) {
+    val vm: ArchiveViewModel = viewModel(factory = viewModelFactory { initializer { ArchiveViewModel(SampleData.context, container.notifications) } })
+    val area by vm.area.collectAsStateWithLifecycle()
+    val list by vm.list.collectAsStateWithLifecycle()
+    ArchiveScreen(area, list, vm::select, vm::retry, onOpen, sampleNotice = "샘플")
+}

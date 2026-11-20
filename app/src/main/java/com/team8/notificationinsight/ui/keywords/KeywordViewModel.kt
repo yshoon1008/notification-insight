@@ -63,9 +63,8 @@ class KeywordViewModel(
         }
         viewModelScope.launch {
             val result = ticket.awaitResult()
-            val gone = (result as? CommandResult.Rejected)?.reason?.code == AppCode.NOT_FOUND
             _state.update {
-                if (result is CommandResult.Applied || gone) it.copy(editor = null, message = keywordMessage(result))
+                if (closesEditor(result)) it.copy(editor = null, message = keywordMessage(result))
                 else it.copy(editor = it.editor?.copy(saving = false, error = keywordMessage(result)))
             }
         }

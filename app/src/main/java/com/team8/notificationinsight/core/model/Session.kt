@@ -16,4 +16,10 @@ class EmailPasswordInput(val email: String, val password: String) {
 class SignUpInput(val email: String, val password: String, val confirmation: String) {
     override fun toString(): String = "SignUpInput(REDACTED)"
 }
-data class SignOutReceipt(val authenticationEnded: Boolean, val stopPersisted: Boolean, val warningCode: AppCode?)
+/** DB OFF success and future-process protection are deliberately separate. */
+data class CollectionStopReceipt(val stopPersisted: Boolean, val restartMayResume: Boolean, val error: AppError? = null)
+
+data class SignOutReceipt(
+    val authenticationEnded: Boolean, val stopPersisted: Boolean, val warningCode: AppCode?,
+    val restartMayResume: Boolean = false,
+)

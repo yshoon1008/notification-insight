@@ -22,3 +22,8 @@ interface CollectionController {
     fun refreshEnvironment(context: UserContext): CommandTicket<CollectionSnapshot>
     fun setSelectedApps(context: UserContext, packages: Set<String>): CommandTicket<CollectionSnapshot>
 }
+
+interface AnalysisController {
+    val failure: StateFlow<AnalysisIssue?>
+    fun retryAnalysis(context: UserContext, recordId: String): CommandTicket<AnalysisAttemptRef>
+}

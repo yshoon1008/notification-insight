@@ -17,7 +17,7 @@ T-01·T-02의 공통 모듈·모델·포트·테마를 재생성하지 않고 �
 ## Phase 2: Foundational
 
 - T001 [P] 기존 NotificationAccessPort를 구현하는 app/src/debug/java/com/team8/notificationinsight/probe/AndroidNotificationAccessPort.kt를 작성한다. 정확한 서비스 컴포넌트 확인, API 26/27 이상 분기, NEW_TASK·두 단계 설정 fallback을 적용한다. app/src/main/java/com/team8/notificationinsight/core/model/Results.kt에 SETTINGS_UNAVAILABLE만 추가하고 docs/NotificationInsight-interface-design.md의 오류 예시도 맞춘다.
-- T002 [P] app/src/debug/java/com/team8/notificationinsight/probe/ProbeConnectionState.kt와 ProbeNotificationListener.kt에 연결 사실만 제공한다. 제약은 “초기값 false · 프로세스 메모리 전용”이다. 연결/단절/종료 콜백만 갱신하며 “화면 재생성으로 초기화하지 않음”을 지킨다. 게시·제거 payload는 읽거나 접수하지 않는다.
+- T002 [P] main의 ListenerConnectionState·NotificationInsightListener에서 공통 연결 사실을 제공하고 debug의 ProbeConnectionState는 이를 읽는다. 제약은 “초기값 false · 프로세스 메모리 전용 · 화면 재생성으로 초기화하지 않음”이다. 개발 확인 화면은 수집을 시작하거나 payload를 조회하지 않는다.
 
 ## Phase 3: User Story 1 — 권한과 연결 확인 (P1)
 
@@ -30,7 +30,7 @@ T-01·T-02의 공통 모듈·모델·포트·테마를 재생성하지 않고 �
 
 ### 구현과 연결
 
-- T004 [US1] app/src/debug/AndroidManifest.xml과 app/src/debug/res/values/strings.xml에 검증 리스너만 등록한다. BIND_NOTIFICATION_LISTENER_SERVICE·exported=false·대상 ComponentName 일치를 확인하고 main/release manifest에는 등록하지 않는다.
+- T004 [US1] main manifest의 제품 서비스 1개에 BIND_NOTIFICATION_LISTENER_SERVICE·exported=false·대상 ComponentName을 맞춘다. 별도 검증 서비스는 등록하지 않고 개발 확인 화면·문자열·샘플은 debug에만 둔다.
 - T005 [US1] app/src/debug/java/com/team8/notificationinsight/probe/NotificationAccessProbeViewModel.kt와 NotificationAccessProbeScreen.kt를 작성한다. access는 `LoadState<AccessSnapshot>`, 설정 오류는 “AppError 또는 null. 원시 예외·원문 없음”으로 유지한다. 진입/전경 복귀마다 권한을 재조회하고 실제 연결은 프로세스 상태를 구독한다. 연결됨과 수집 OFF를 구별한다.
 - T006 [US1] app/src/debug/java/com/team8/notificationinsight/app/AppEntry.kt에 검증 화면 열기·샘플 복귀를 추가한다. 기존 AppShell·공통 AppContainer·가짜 인증/저장소는 변경하지 않고 UserContext·CapturePermit 생성·실제 이벤트 제출 없이 연결한다.
 

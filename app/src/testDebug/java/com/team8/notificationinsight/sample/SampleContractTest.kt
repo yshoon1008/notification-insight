@@ -12,6 +12,54 @@ class SampleContractTest {
     private val summaries = FakeSummaryRepository(mode, calendar)
     private val notifications = FakeNotificationRepository(mode, calendar)
 
+    @Test fun advertisementPreservesNullScoreAndVersionTwoInputReasons() {
+        val record = SampleData.records.single { it.ref.recordId == "sample-2" }
+        val automatic = checkNotNull(record.validAutomaticAnalysis)
+        assertNull(automatic.score)
+        assertEquals(AutoImportance.NORMAL, record.finalImportance)
+        assertEquals(2, automatic.reasons.formatVersion)
+        assertEquals(ScoringSettings.DEFAULT, automatic.reasons.scoring)
+        assertEquals(setOf(AnalysisExceptionReason.AD_LABEL), automatic.reasons.exceptionReasons)
+        assertEquals(0, automatic.reasons.appContribution + automatic.reasons.increaseContribution + automatic.reasons.decreaseContribution + automatic.reasons.categoryContribution)
+        assertTrue(automatic.reasons.matchedKeywords.isEmpty())
+    }
+
+    @Test fun processingDistributionsAndRecordsShareTheSameReadScope() = runBlocking {
+        val snapshot = statistics(StatisticsPeriod.TODAY)
+        val counts = snapshot.processingCounts
+        assertEquals(snapshot.valueCounts.n, counts.total)
+        for (reaction in ReactionState.entries) {
+            val sum = ProcessingKind.entries.filter { it.reactionState == reaction }.sumOf { counts[it] }
+            val expected = when (reaction) {
+                ReactionState.CLICK -> snapshot.reactionCounts.c
+                ReactionState.DISMISSED -> snapshot.reactionCounts.d
+                ReactionState.OTHER -> snapshot.reactionCounts.o
+                ReactionState.UNOBSERVED -> snapshot.reactionCounts.m
+            }
+            assertEquals(expected, sum)
+        }
+        snapshot.appStats.forEach { assertEquals(it.basicCount, it.processingCounts.total) }
+        ProcessingKind.entries.forEach { kind -> assertEquals(counts[kind], snapshot.appStats.sumOf { it.processingCounts[kind] }) }
+        val rows = (notifications.observeRecords(SampleData.context, RecordQuery("list")).first() as LoadState.Content).value
+        assertTrue(rows.records.all { it.processing.asOf == rows.readAt })
+        calendar.nextDay()
+        val refreshed = (notifications.observeRecords(SampleData.context, RecordQuery("list")).first() as LoadState.Content).value
+        assertTrue(refreshed.records.all { it.processing.asOf == refreshed.readAt })
+    }
+
+    @Test fun scoringReadErrorsAndUnavailableWritesAreNotReportedAsDefaultsOrSuccess() = runBlocking {
+        val scoring = FakeScoringSettingsRepository(mode)
+        val initial = scoring.observeScoring(SampleData.context).first() as LoadState.Content
+        assertEquals(ScoringSettings.DEFAULT, initial.value)
+        mode.value = SampleScenario.ERROR
+        assertTrue(scoring.observeScoring(SampleData.context).first() is LoadState.Error)
+        mode.value = SampleScenario.LOADING
+        assertEquals(LoadState.Loading, scoring.observeScoring(SampleData.context).first())
+        mode.value = SampleScenario.CONTENT
+        assertTrue(scoring.observeScoring(SampleData.context.copy(contextId = "stale")).first() is LoadState.Error)
+        assertTrue(scoring.setScoring(SampleData.context, ScoringSettings.DEFAULT).awaitResult() is com.team8.notificationinsight.core.contract.CommandResult.Failed)
+    }
+
     @Test fun excludedManualImportantAIsSeparateFromBasicImportantI() = runBlocking {
         val snapshot = statistics(StatisticsPeriod.TODAY)
         val v = snapshot.valueCounts

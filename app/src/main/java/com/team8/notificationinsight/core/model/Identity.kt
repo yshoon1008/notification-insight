@@ -2,6 +2,7 @@ package com.team8.notificationinsight.core.model
 
 typealias EpochMillis = Long
 typealias DurationMillis = Long
+typealias MonotonicMillis = Long
 
 /** A value is trusted only when it matches the context issued by SessionController. */
 data class UserContext(val ownerUid: String, val contextId: String)

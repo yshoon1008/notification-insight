@@ -2,8 +2,9 @@
 
 | 항목 | 내용 |
 | --- | --- |
-| 문서 버전 | 1.0 |
+| 문서 버전 | 1.1 |
 | 작성일 | 2026-11-05 |
+| 수정일 | 2026-11-23 |
 | 기준 | [기능 명세서](./NotificationInsight-specification.md) · [화면 흐름 설계서](./NotificationInsight-screen-flow.md) |
 | 저장소 | 앱 전용 로컬 Room DB |
 | 초기 스키마 버전 | 1 |
@@ -13,13 +14,15 @@
 
 이 문서는 논리·저장 설계다. SQL은 동작을 설명하는 예시이며 실제 DB·Entity·DAO를 생성하거나 실행한 결과가 아니다.
 
+Room 연결은 [공통 인터페이스 설계](./NotificationInsight-interface-design.md)의 ScoringSettingsStore·AppImportanceStore·KeywordStore를 따른다. 공개 메서드와 분석 모델은 유지하고, 트랜잭션·인증 문맥·쓰기 순서·현재 관측은 내부 통합 경계에서 보장한다.
+
 ## 1. 설계 요약
 
-- 영속 테이블은 사용자 설정·앱 설정·키워드·알림 기록의 4개로 구성한다.
+- 영속 테이블은 사용자 설정·수집 앱 설정·앱 중요도·키워드·알림 기록의 5개로 구성한다.
 - 보관함·반응 분류·통계는 같은 알림 기록에서 조회한다. 원문 복사본·보관 이력·통계 캐시 테이블을 만들지 않는다.
 - 모든 데이터의 소유자는 Firebase UID다. Firebase 인증 정보는 본 DB에 저장하지 않는다.
 - 수집 구간·활성 알림 연결·현재 구간의 삭제 억제는 메모리에서 관리한다.
-- 모든 새 프로세스는 수집 의사 OFF로 시작한다. 저장된 이전 ON으로 자동 재개하지 않는다.
+- 새 프로세스는 준비 중 접수를 차단하고 기존 UID의 저장 ON·재개 보호 기록·현재 조건을 확인한 뒤에만 재개한다(8.4절).
 - 신규 기록 생성과 기존 기록 갱신을 구분한다. 분석·반응·수동 판정은 없는 기록을 INSERT하지 않는다.
 - 내용 버전과 분석 요청 세대를 함께 검사해 오래된 결과를 거부한다.
 - 집계는 같은 읽기 기준으로 수행하고 홈·보관함·통계의 포함 범위를 명시한다.
@@ -29,6 +32,7 @@
 ```mermaid
 erDiagram
     user_preferences ||--o{ app_preferences : owns
+    user_preferences ||--o{ app_importance : owns
     user_preferences ||--o{ keyword_rules : owns
     user_preferences ||--o{ notification_records : owns
 
@@ -37,11 +41,18 @@ erDiagram
         boolean collection_requested
         long control_revision
         long rules_revision
+        int keyword_points
+        int app_points
+        int category_points
     }
     app_preferences {
         string owner_uid PK
         string package_name PK
         boolean collection_enabled
+    }
+    app_importance {
+        string owner_uid PK
+        string package_name PK
         string importance
     }
     keyword_rules {
@@ -56,10 +67,13 @@ erDiagram
         string owner_uid PK
         string record_id PK
         string package_name
+        string notification_category
         long content_version
         long analysis_generation
+        string analysis_decision_rule
         string user_importance
         int removal_reason
+        long removal_elapsed_ms
     }
 ```
 
@@ -69,9 +83,12 @@ erDiagram
 
 | 데이터 | 보관 위치 | 복원 기준 |
 | --- | --- | --- |
-| 수집 시작 의사의 마지막 저장 성공 값 | user_preferences | 같은 UID로 조회하되 새 프로세스에서는 OFF 초기화 |
-| 수집 앱·앱 중요도 | app_preferences | 같은 UID·패키지 |
+| 수집 시작 의사의 마지막 저장 성공 값 | user_preferences | 같은 UID의 기동 복원 후보. 재개 보호 기록·현재 조건과 함께 검증 |
+| 자동 재개 허용·차단 | ResumeGuardStore의 기기 전용 보조 기록 | UID·controlRevision과 현재 조건으로 검증. 원문·구간을 보관하지 않음 |
+| 수집 앱 선택 | app_preferences | 같은 UID·패키지 |
+| 앱 중요도 | app_importance | 같은 UID·패키지, 수집 선택과 독립 |
 | 키워드 | keyword_rules | 같은 UID |
+| 키워드·앱·분류 점수 | user_preferences | 같은 UID, 저장 성공 후 새로 시작하는 분석부터 적용 |
 | 원문·유효 자동 결과·사용자 판정·제거 관측 | notification_records | 같은 UID·recordId |
 | 현재 인증 상태·토큰 | Firebase 인증 SDK | SDK의 인증 상태 확인 |
 | 실제 권한·리스너 연결 | OS·실행 상태 | 현재 상태를 재확인 |
@@ -111,15 +128,21 @@ Room의 복합 키와 고유 인덱스로 소유자별 식별·중복 제약을 
 | 필드 | 타입 | NULL | 초기값·제약 | 의미 |
 | --- | --- | --- | --- | --- |
 | owner_uid | TEXT | 불가 | PK | 소유 UID |
-| collection_requested | INTEGER | 불가 | 0, 0/1 | 마지막 저장 성공 값. 새 프로세스에서는 OFF로 초기화 |
+| collection_requested | INTEGER | 불가 | 0, 0/1 | 마지막 저장 성공 값. 기존 UID 복원은 보존하고 8.4절로 검증 |
 | control_revision | INTEGER | 불가 | 0, 0 이상 | 수집 제어 값의 저장 버전 |
-| rules_revision | INTEGER | 불가 | 0, 0 이상 | 키워드·앱 중요도 설정 버전 |
+| rules_revision | INTEGER | 불가 | 0, 0 이상 | 키워드·앱 중요도·판정 기준 점수의 설정 버전 |
+| keyword_points | INTEGER | 허용 | NULL 또는 0~50·5의 배수 | 증가/감소 키워드 기여의 크기 |
+| app_points | INTEGER | 허용 | NULL 또는 0~50·5의 배수 | 높음/낮음 앱 기여의 크기 |
+| category_points | INTEGER | 허용 | NULL 또는 0~20·5의 배수 | 증가/감소 알림 분류 기여의 크기 |
 
-- UID가 확인된 뒤 행이 없으면 기본값으로 한 번 생성한다. 기존 설정 전체를 덮어쓰지 않으며 기동 시 수집 의사 OFF 초기화는 8.4절에 따라 해당 값만 갱신한다.
+- UID가 확인된 뒤 행이 없으면 수집 OFF·버전 0·세 점수 NULL로 한 번 생성한다. 기존 설정 전체를 덮어쓰지 않으며 직접 인증의 OFF 준비와 기존 UID의 조회/조건부 복원은 8.4절에 따라 구분한다.
 - 조회·초기화 실패를 기본값으로 간주하지 않는다.
 - 로그인 여부·이메일·비밀번호·토큰은 저장하지 않는다.
 - 부모 설정 행이 존재한다는 사실을 현재 로그인 상태의 증거로 사용하지 않는다. UID는 인증 연결 계층이 확인해 전달한다.
 - 규칙 변경은 rules_revision만, 수집 제어 변경은 control_revision과 해당 값만 갱신한다.
+- 세 점수는 모두 NULL이거나 모두 유효한 정수여야 한다. 모두 NULL은 저장한 적 없음이며 정상 조회·분석 스냅샷에서만 ScoringSettings.DEFAULT(40/20/5)로 해석한다. 부분 NULL·범위/5점 단위 위반은 손상으로 처리한다.
+- 세 점수는 한 설정 묶음으로 검증·저장하고 기본값 복원도 같은 경로를 쓴다. 저장 전 유효값(미저장은 DEFAULT)과 비교해 실제 값이 바뀔 때만 rules_revision을 한 번 증가시킨다. NULL 묶음을 명시적 기본값으로 저장해도 유효값이 같으면 버전은 유지한다. 키워드·앱 중요도·수집 선택·제어 버전은 덮어쓰지 않는다.
+- 부모 준비 실패·미완료, 조회 실패나 저장 값 손상을 미저장으로 대체하지 않는다. 저장 요청의 범위·5점 단위 위반은 변경 없이 거부하고 이미 저장된 값의 손상은 데이터 오류로 구분한다.
 - 로그아웃·권한 회수·마지막 앱 해제·사용자 중지는 collection_requested를 0으로 저장한다.
 - 단순 화면 이동·일시 연결 단절만으로 이 값을 끄지 않는다.
 
@@ -130,18 +153,31 @@ Room의 복합 키와 고유 인덱스로 소유자별 식별·중복 제약을 
 | owner_uid | TEXT | 불가 | 복합 PK·FK | 소유 UID |
 | package_name | TEXT | 불가 | 복합 PK | 앱 식별자 |
 | collection_enabled | INTEGER | 불가 | 0, 0/1 | 수집 대상 선택 |
-| importance | TEXT | 불가 | NORMAL | LOW·NORMAL·HIGH |
 | app_label_cache | TEXT | 허용 | NULL | 확인한 앱 표시명 캐시 |
 
 PK는 (owner_uid, package_name)이다.
 
-- 행이 정상적으로 없으면 미선택·보통이다. 조회 실패는 미설정이 아니다.
-- 중요도만 먼저 저장해도 미선택 상태를 유지한다. 수집 앱 선택만 저장해도 기존 중요도를 보존한다.
+- 행이 정상적으로 없으면 미선택이다. 조회 실패는 미선택이 아니다.
+- 이 테이블은 수집 선택과 표시명 캐시만 저장한다. 앱 중요도는 별도 app_importance에서 관리한다.
 - 선택 해제 시 행을 삭제하지 않고 collection_enabled만 0으로 바꾼다.
-- 앱 중요도 초기화는 importance만 NORMAL로 바꾼다.
 - 앱 이름·표시명 캐시 변화는 분석 규칙 변경으로 세지 않는다.
 - 마지막 선택 앱 해제와 collection_requested=0 갱신은 같은 트랜잭션으로 처리한다.
 - 현재 노출되지 않는 앱의 설정을 자동 삭제하지 않는다.
+
+### 4.2.1 app_importance
+
+| 필드 | 타입 | NULL | 초기값·제약 | 의미 |
+| --- | --- | --- | --- | --- |
+| owner_uid | TEXT | 불가 | 복합 PK·FK | 소유 UID |
+| package_name | TEXT | 불가 | 복합 PK | 앱 식별자 |
+| importance | TEXT | 불가 | LOW·HIGH | 보통이 아닌 앱 중요도 |
+
+PK는 (owner_uid, package_name)이다. 정상적으로 행이 없으면 NORMAL이다. NORMAL 저장·초기화는 해당 중요도 행만 삭제하고 app_preferences의 선택·표시명은 건드리지 않는다. 중요도 행은 수집 선택 행 없이 존재할 수 있으며 두 테이블의 패키지 사이에 FK를 두지 않는다.
+
+- AppImportanceStore.observe는 이 UID의 저장된 중요도 맵을 반환한다. 조회 실패를 빈 맵으로 바꾸지 않는다.
+- 중요도 실제 변경·초기화와 user_preferences.rules_revision 증가는 같은 트랜잭션이다. 기존 값과 같거나 이미 없는 NORMAL 초기화는 버전을 늘리지 않는다.
+- 중요도를 먼저 설정해도 수집 선택을 생성하지 않는다. 수집 선택 변경·해제는 이 테이블을 수정하지 않는다.
+- 표시명은 AppCatalogPort로 조회하며 AppRule.label은 저장 경계에서 null일 수 있다. 표시명 변경을 규칙 변경으로 세지 않는다.
 
 ### 4.3 keyword_rules
 
@@ -175,6 +211,7 @@ PK는 (owner_uid, keyword_id), 고유 인덱스는 (owner_uid, normalized_phrase
 | app_label | TEXT | 허용 | NULL | 관측 당시 확인한 표시명 |
 | title | TEXT | 허용 | NULL | 제공된 제목 |
 | body | TEXT | 허용 | NULL | 제공된 본문 |
+| notification_category | TEXT | 허용 | NULL | 발신 앱이 제공한 Notification.category 원값 |
 | first_observed_at | INTEGER | 불가 | 생성 시각 | 최초 관측 |
 | last_content_updated_at | INTEGER | 불가 | 생성 시 최초 관측과 같음 | 최근 내용 변경 관측 |
 | content_version | INTEGER | 불가 | 1, 1 이상 | 분석 입력 내용 버전 |
@@ -185,7 +222,8 @@ PK는 (owner_uid, record_id)다.
 
 - 같은 시스템 키가 다른 구간·생명주기에 재사용될 수 있으므로 키에 UNIQUE를 걸지 않는다.
 - 수집 구간을 넘는 자동 병합은 하지 않는다. 같은 내용이라는 이유로 합치지 않는다.
-- 제목·본문·자동 분석 대상 여부가 실제로 달라질 때 content_version을 증가시킨다.
+- 제목·본문·notification_category·자동 분석 대상 여부가 실제로 달라질 때 content_version을 증가시킨다. 분류만 달라져도 자동 결과를 무효화한다.
+- 제공되지 않은 분류는 NULL, 알 수 없는 분류는 제공된 값을 보존하고 점수 기여 0으로 처리한다. 표시용 NONE 같은 값을 저장하지 않는다.
 - 동일 스냅샷 재전달은 버전·최초 관측 시각·기록 수를 바꾸지 않는다.
 - 표시명만 갱신한 경우에는 분석을 무효화하지 않는다.
 - is_group_summary와 is_ongoing이 모두 참이어도 제외 기록 한 건으로 센다.
@@ -197,52 +235,66 @@ PK는 (owner_uid, record_id)다.
 | analysis_status | TEXT | 불가 | WAITING 또는 EXCLUDED | WAITING·RUNNING·COMPLETED·FAILED·EXCLUDED |
 | analysis_generation | INTEGER | 불가 | 0, 0 이상 | 분석 시작·무효화의 세대 |
 | analysis_content_version | INTEGER | 허용 | NULL | 완료 결과가 분석한 내용 버전 |
-| analysis_rules_revision | INTEGER | 허용 | NULL | 사용한 사용자 규칙 버전 |
+| analysis_rules_revision | INTEGER | 허용 | NULL | 분석 입력에 고정한 사용자 규칙 스냅샷 버전 |
 | analysis_algorithm_version | TEXT | 허용 | NULL | 사용한 점수 규칙 버전 |
-| analysis_score | INTEGER | 허용 | 0~100 | 자동 점수 |
+| analysis_decision_rule | TEXT | 허용 | NULL | DB 내부의 SCORED 또는 AD_LABEL. 공개 모델 필드가 아님 |
+| analysis_score | INTEGER | 허용 | NULL 또는 0~100 | SCORED의 계산값. AD_LABEL은 계산하지 않아 NULL |
 | auto_importance | TEXT | 허용 | NULL | IMPORTANT·NORMAL·REVIEW |
-| analysis_app_importance | TEXT | 허용 | NULL | 분석에 사용한 앱 중요도 |
+| analysis_app_importance | TEXT | 허용 | NULL | 완료 결과의 원래 입력 앱 중요도 LOW·NORMAL·HIGH. 광고에도 보존 |
 | analysis_reason_json | TEXT | 허용 | NULL | 당시 판단 근거 스냅샷 |
 | analysis_error_code | TEXT | 허용 | NULL | 제어된 오류 분류 |
 | user_importance | TEXT | 허용 | NULL | IMPORTANT·NORMAL, NULL은 지정 없음 |
 
-분석 근거 JSON은 형식 버전, 기본·앱·키워드 기여 점수, 실제 일치 문구·방향, 예외 사유를 포함한다. 전체 원문이나 전체 키워드 목록을 중복 저장하지 않는다. 키워드 ID는 참고값으로만 넣고 FK로 연결하지 않는다.
+분석 근거 JSON은 공통 AnalysisReasons의 단일 formatVersion=2 형식이다. baseScore, scoring(keywordPoints·appPoints·categoryPoints), appContribution·increaseContribution·decreaseContribution·categoryContribution, category, matchedKeywords, exceptionReasons를 보존한다. 각 일치 키워드는 keywordId·phrase·direction을 가진다.
+
+AD_LABEL은 exceptionReasons={AD_LABEL}·기여값 모두 0·matchedKeywords 빈 목록을 저장한다. baseScore=30과 당시 scoring·category는 입력 기준으로 남기며 광고 점수를 계산한 것으로 해석하지 않는다. analysis_app_importance도 원래 AnalysisInput.appImportance를 보존하는 스냅샷이다. 상세는 광고 사유만 표시하며 점수 합계·미적용 기여를 표시하지 않는다.
+
+전체 원문·전체 키워드 목록을 중복 저장하지 않는다. 키워드 ID는 참고값이며 FK로 연결하지 않는다. analysis_decision_rule은 exceptionReasons에 AD_LABEL이 있으면 AD_LABEL, 없으면 SCORED로 저장 경계에서 결정한다. 별도 공개 decisionRule이나 근거 하위 타입을 요구하지 않는다. Kotlin codec에서 구문·형식 버전·공통 필수값·예외 사유와 판정/점수의 일치를 검증하고 손상을 일반·0점·빈 근거로 대체하지 않는다.
 
 상태별 저장 불변식:
 
 | 상태 | 자동 결과 | 오류 코드 |
 | --- | --- | --- |
 | WAITING·RUNNING | 점수·판정·결과 버전·근거 등 완료 결과 필드 NULL | NULL |
-| COMPLETED | 현재 버전과 일치하는 결과·근거·사용 설정 채움 | NULL |
+| COMPLETED | 현재 내용 버전·규칙/알고리즘 버전·판정 방식·판정·근거 채움. 아래 방식별 제약 적용 | NULL |
 | FAILED | 완료 결과 필드 NULL | 제어된 오류 코드 |
 | EXCLUDED | 완료 결과 필드 NULL | NULL |
+
+완료 방식별 제약:
+
+| DB 내부 방식 | 점수 | 자동 판정 | 입력 앱 중요도·근거 |
+| --- | --- | --- | --- |
+| SCORED | 0~100 필수 | IMPORTANT·NORMAL·REVIEW | 입력 앱 중요도 필수, 세 점수와 실제 기여·예외를 검증 |
+| AD_LABEL | NULL | NORMAL만 허용 | 입력 앱 중요도 필수, 단일 근거 형식의 광고 사유·0 기여·당시 설정 검증 |
+
+제외 유형을 먼저 처리하고 나머지 알림에서 제목 또는 본문 trim 후 '(광고)' 시작이면 AD_LABEL이다. 광고에 참고 점수 계산이나 임의의 0점을 요구하지 않는다. 두 방식 모두 정상 완료이며 광고를 실패·미분류·분석 제외로 저장하지 않는다. 입력 스냅샷 확보 실패는 기존 FAILED/저장소 오류 정책을 따른다.
 
 - 사용자 판정은 위 상태와 독립적이다. 자동 결과 갱신 시 이 열을 쓰지 않는다.
 - 실패 코드는 설정 조회 실패·분석 실패·실행 중단 등의 분류만 저장한다. 원문·SQL·토큰이 섞인 원시 예외 메시지를 저장하지 않는다.
 - 내용 변경 시 완료 결과를 지우고 WAITING 또는 EXCLUDED로 전환한다. 이전 자동 중요 이력은 저장하지 않는다.
 - 분석 시작마다 generation을 증가시킨다. 같은 내용 버전의 재시도도 이전 시도와 구분한다.
 
-### 4.6 notification_records: 제거와 선택 시간 지표
+### 4.6 notification_records: 제거와 경과 시간
 
 | 필드 | 타입 | NULL | 초기값·제약 | 의미 |
 | --- | --- | --- | --- | --- |
 | removed_observed_at | INTEGER | 허용 | NULL | 최초 유효 제거 관측 시각 |
 | removal_reason | INTEGER | 허용 | NULL | OS가 제공한 제거 사유 |
-| click_elapsed_ms | INTEGER | 허용 | 0 이상 | 선택 기능의 유효 관측 경과 시간 |
+| removal_elapsed_ms | INTEGER | 허용 | NULL 또는 0 이상 | 최초 관측부터 최초 유효 제거까지 같은 구간에서 측정한 경과 시간 |
 
 - 제거 시각과 사유는 함께 NULL이거나 함께 채워진다.
 - 최초 유효 제거만 반영한다. 이후 중복 이벤트는 덮어쓰지 않는다.
 - 반응 상태는 removal_reason에서 계산한다. 중복 상태 열을 저장하지 않는다.
-- click_elapsed_ms는 CLICK이며 같은 연속 구간에서 유효하게 측정한 경우에만 채운다.
-- 시간 기능 미구현·측정 불가·무효 자료는 NULL이다. 클릭 건수에서는 제외하지 않는다.
-- 최초·제거의 날짜 시각을 단순히 빼서 경과 시간을 만들지 않는다.
+- 클릭·사용자 삭제·기타 제거 모두 같은 연속 구간의 유효한 단조 시각으로 제거 경과 시간을 측정한다. 측정은 필수 기능이며 연속성·시작값·유효성을 확인하지 못하면 NULL이다.
+- NULL은 시간 모름이다. 이를 0초로 바꾸거나 C·D·O의 반응 건수에서 제외하지 않는다. 평균 표시만 선택 기능이다.
+- 최초 게시 접수와 제거 접수의 elapsedRealtime 계열 값을 사용하고 DB 작업 완료 시각을 종료값으로 쓰지 않는다. 최초·제거 epoch 날짜 시각을 단순히 빼서 경과 시간을 만들지 않는다. 같은 내용 갱신은 최초 단조 시작값을 재설정하지 않는다.
 - 지속적인 활성 여부를 저장한 불리언은 두지 않는다. 제거 미관측은 현재 활성의 증거가 아니다.
 
 ## 5. 관계와 인덱스
 
 ### 5.1 외래 키
 
-세 자식 테이블의 owner_uid는 user_preferences.owner_uid를 참조한다. ON DELETE RESTRICT, ON UPDATE NO ACTION을 사용하며 UID는 수정하지 않는다.
+네 자식 테이블의 owner_uid는 user_preferences.owner_uid를 참조한다. ON DELETE RESTRICT, ON UPDATE NO ACTION을 사용하며 UID는 수정하지 않는다.
 
 전체 기록 삭제는 notification_records만 삭제한다. 부모 설정 행을 지워 연쇄 삭제시키는 방식은 사용하지 않는다. 계정의 로컬 데이터 전체 삭제는 선택 기능이며 별도 동작으로 설계한다.
 
@@ -271,9 +323,15 @@ notification_projection을 읽기 전용 뷰로 정의한다. 원본 열과 아�
 | has_valid_auto_analysis | 제외 유형 아님, COMPLETED, 결과 내용 버전 일치, 필수 결과 필드 유효 |
 | effective_importance | 사용자 판정이 있으면 그 값, 없으면 유효 자동 판정, 아니면 NULL |
 | reaction_state | 제거 미관측·CLICK·DISMISSED·OTHER |
-| has_valid_click_elapsed | CLICK이며 유효한 click_elapsed_ms가 존재 |
+| has_valid_removal_elapsed | 유효 제거 관측과 0 이상 removal_elapsed_ms가 존재 |
 
 effective_importance의 사용자 우선순위는 유형 제외보다 먼저 적용한다. 따라서 제외 유형도 수동 중요라면 전체 보관함에 들어간다.
+
+유효 자동 판정은 비제외·COMPLETED·현재 content_version 일치, analysis_rules_revision>=0, 허용 입력 앱 중요도, 비어 있지 않은 algorithm version·근거, 오류 코드 NULL을 공통 조건으로 한다. 추가로 SCORED는 0~100 점수·허용 자동 판정이 필요하고, AD_LABEL은 점수 NULL·자동 NORMAL이어야 한다. 필수값 누락·알 수 없는 내부 방식은 flag 0이며 flag 자체는 NULL이 아니다. 현재 사용자 규칙 버전과의 일치를 새 조건으로 추가하지 않는다.
+
+View는 JSON의 존재만 검사한다. JSON 의미·AD_LABEL 사유와 내부 방식의 일치는 codec과 저장/읽기 경계에서 검증하며 손상 시 해당 요청을 데이터 오류로 처리한다. 점수가 NULL인 정상 AD_LABEL을 미분류로 취급하지 않는다.
+
+처리 방식 10종과 현재 활성 여부는 DB View의 영속 열로 만들지 않는다. 반응·기간·판정의 고정 계산은 이 View를 사용하고, 실행 중 관측을 결합하는 기준은 9.4절을 따른다.
 
 뷰에 UID를 고정하지 않는다. 각 조회는 반드시 owner_uid 조건을 추가한다. 뷰를 계정 격리 장치로 오해하지 않는다.
 
@@ -312,6 +370,8 @@ Room 뷰는 SELECT에 사용하고 쓰기는 원본 테이블에 수행한다. [
 
 로컬 변경은 UID·원래 기록·접수 순서를 묶는 하나의 논리 쓰기 조정 경로를 사용한다. 큐 등록과 활성 연결·삭제 장벽 같은 실행 중 상태 변경은 같은 짧은 동기 접수 구역에서 결정한다. DB 트랜잭션이나 코루틴 시작 순서만으로 콜백 접수 순서가 보장된다고 가정하지 않는다.
 
+규칙·점수 Repository도 실제 쓰기 진입에서 이 조정 경로를 사용한다. Repository별 Mutex·앱 범위 코루틴만으로 전체 순서와 큐 접수 실패를 보장하지 않는다. 공개 메서드는 유지하고 동기 접수 시 현재 인증 문맥·사용자 공간 준비를 검증한다. Store의 ownerUid 인자는 데이터 범위이며 현재 contextId 검증을 대신하지 않는다. 상세 계약은 [인터페이스 설계 3.4절](./NotificationInsight-interface-design.md#34-명령-접수와-큐-실패)을 따른다.
+
 1. 문맥·입력을 검증하고 유한한 큐 공간을 예약한다. 일반 명령은 예약 성공 시 접수 번호와 원래 대상을 확정한다. 번호·시각을 나중에 새 UID·활성 기록으로 다시 해석하지 않는다.
 2. 큐 공간 예약과 명령 등록이 성공한 경우에만 활성 연결 생성/종료·삭제 억제·장벽을 적용한다. 실패한 일반 명령은 이런 효과 없이 실패 결과를 반환한다.
 3. 유효한 중지·로그아웃은 예외다. 큐 공간과 무관하게 먼저 제어 요청 순서를 갱신하고 OFF·접수 차단·구간 종료를 적용한다. 후속 DB 저장을 접수하지 못해도 보호 효과를 유지한다.
@@ -339,16 +399,17 @@ DB 커밋 여부를 확인하지 못한 실패는 성공·확정 롤백으로 �
 | 작업 | 한 트랜잭션에서 수행 |
 | --- | --- |
 | 사용자 공간 준비 | 부모 행 없을 때 기본 생성, 기존 값 유지 |
-| 새 프로세스 수집 초기화 | UID 확인 후 collection_requested=0, 변경 시 control_revision 증가. 규칙·기록 유지 |
+| 새 프로세스 수집 초기화 | PROCESS_RESTORE는 UID 설정·재개 보호 기록 검증 후 조건부 복원. 직접 인증은 OFF 부분 갱신·재개 차단, 규칙·기록 유지 |
 | 키워드 등록·수정·삭제·활성 | 해당 변경 + rules_revision 증가 |
-| 앱 중요도 변경·초기화 | 해당 열 변경 + rules_revision 증가 |
+| 앱 중요도 변경·초기화 | app_importance의 대상 행 저장/삭제 + 실제 변경 시 rules_revision 증가. 수집 선택 보존 |
+| 판정 기준 점수 저장·기본 복원 | 세 점수 검증·부분 열 변경 + 실제 변경 시 rules_revision 한 번 증가 |
 | 수집 앱 선택 저장 | 선택 변경 + 마지막 앱 해제 시 collection_requested=0·control_revision 증가 |
 | 시작·중지 설정 | 최신 명령 확인 + collection_requested·control_revision 갱신 |
 | 내용 변경 | 현재 내용 확인 + version 증가 + 자동 결과 삭제 + 분석 상태·generation 무효화 |
 | 분석 시작 | 현재 스냅샷 읽기 + RUNNING·generation 갱신 |
 | 분석 완료·실패 | 존재·소유·내용 버전·generation 검사 + 해당 결과 열만 갱신 |
 | 수동 판정 | 해당 UID·recordId의 user_importance만 갱신 |
-| 제거 관측 | 최초 제거 여부 확인 + 사유·관측 시각·선택 시간 동시 저장 |
+| 제거 관측 | 최초 제거 여부 확인 + 사유·관측 시각·removal_elapsed_ms 동시 저장 |
 | 개별·전체 기록 삭제 | 정확한 UID 범위 DELETE. 설정·규칙 유지 |
 
 변화가 없는 동일 설정 저장은 규칙 버전을 불필요하게 늘리지 않는다. 수정 대상이 없거나 소유자가 다르면 대상 없음으로 반환하고 새로 생성하지 않는다.
@@ -387,11 +448,13 @@ notification_records에 범용 INSERT OR REPLACE·삭제 시 복원하는 UPSERT
 
 ### 7.4 분석 스냅샷과 결과 저장
 
-분석 시작 트랜잭션에서 기록 존재·소유자·분석 대상 여부를 확인한 뒤 현재 내용·사용자 rules_revision·앱 중요도·활성 키워드를 함께 읽는다. 제외 유형은 RUNNING으로 바꾸거나 계산 작업을 시작하지 않는다. 정상적인 앱 미설정은 NORMAL, 키워드 0건은 빈 목록이다. 읽기 실패로 트랜잭션이 롤백되면 점수·판정을 만들지 않고 오류를 전달한다.
+분석 시작 트랜잭션에서 기록 존재·소유자·분석 대상 여부를 확인한 뒤 현재 내용(알림 분류 포함)·user_preferences의 rules_revision/세 점수·app_importance의 해당 앱 중요도·keyword_rules의 활성 키워드를 함께 읽는다. 제외 유형은 RUNNING으로 바꾸거나 계산 작업을 시작하지 않는다. 정상적인 앱 미설정은 NORMAL, 키워드 0건은 빈 목록, 세 점수 모두 NULL은 DEFAULT다. 부모 행 준비 실패·부분 NULL·읽기 실패를 정상 미설정으로 대체하지 않는다. 읽기 실패로 트랜잭션이 롤백되면 점수·판정을 만들지 않고 오류를 전달한다.
 
 스냅샷 확보 전 실패는 실제 계산 작업의 실패와 구분한다. DB 쓰기가 가능하면 확인한 UID·기록·내용 버전·세대가 그대로인 경우에만 FAILED로 전환한다. DB 자체를 읽거나 쓸 수 없으면 상태 저장에 성공했다고 가정하지 않고 화면에 저장소 오류·재시도를 제공한다.
 
 분석 세대를 증가시켜 RUNNING으로 만든 뒤 스냅샷을 반환한다. 설정이 나중에 바뀌어도 이 작업은 고정한 값으로 계산한다.
+
+AnalysisRunner는 이 원래 AnalysisInput을 보존하고 내부 applyAnalysis(input, output)에 전달한다. 결과 저장 시 규칙 버전·앱 중요도를 현재 테이블에서 다시 읽지 않는다. UI용 RuleCatalog나 서로 다른 규칙/점수 Flow를 합친 값은 이 입력의 대체물이 아니다. 공개 ImportanceAnalyzer와 AnalysisOutput의 형식은 유지한다.
 
 완료 반영의 핵심 조건은 다음과 같다. 실제 열 목록은 구현에서 확정한다.
 
@@ -401,9 +464,10 @@ SET analysis_status = 'COMPLETED',
     analysis_content_version = :expectedContentVersion,
     analysis_rules_revision = :rulesRevision,
     analysis_algorithm_version = :algorithmVersion,
+    analysis_decision_rule = :decisionRule,
     analysis_score = :score,
     auto_importance = :importance,
-    analysis_app_importance = :appImportance,
+    analysis_app_importance = :appImportanceUsed,
     analysis_reason_json = :reasonJson,
     analysis_error_code = NULL
 WHERE owner_uid = :ownerUid
@@ -415,6 +479,7 @@ WHERE owner_uid = :ownerUid
   AND is_ongoing = 0;
 ```
 
+- 반영 전 원래 AnalysisInput과 output의 알고리즘 버전·근거·scoring·category·예외 사유를 검증한다. AD_LABEL은 해당 입력의 광고 시작 조건과 일치해야 하며 점수 NULL·NORMAL·0 기여를 요구한다. 내부 decisionRule은 검증한 예외 사유에서 결정한다. appImportanceUsed와 규칙 버전 등 결과 메타데이터는 현재 설정을 다시 읽지 않고 시작 입력에서 가져온다.
 - 갱신 건수가 0이면 오래된 작업·삭제·상태 변경으로 보고 결과를 버린다. 새 기록으로 저장하지 않는다.
 - 실패 반영도 같은 버전·세대 조건을 사용한다. 오래된 실패가 새 성공을 덮어쓰지 않는다.
 - rules_revision이 현재와 달라도 시작 당시 스냅샷 결과는 허용한다. 설정 변경만으로 진행 작업을 무효화하지 않는 정책이다.
@@ -443,10 +508,11 @@ WHERE owner_uid = :ownerUid
 | 억제 키 집합 | 삭제한 활성 알림의 같은 구간 재등장 차단 |
 | 최신 제어 요청 식별 | 늦은 시작이 최신 중지를 되돌리지 못하게 함 |
 | 현재 시작 의사 | 가장 최근 사용자 선택, DB 저장 대기·실패와 구분 |
-| 기동 초기화 완료 | 새 프로세스의 OFF 초기화 저장 성공 여부. 완료 전 시작·자동 수집 차단 |
+| 기동 초기화 완료 | UID 설정·진입 이유별 준비·보호 기록/환경 확인의 완료 여부. 완료 전 시작·자동 수집 차단 |
 | 저장 오류 차단 | 원문 저장·수집 큐 실패 후 자동 재개 방지 |
 | 제어 설정 저장 오류 | 시작 실패·중지 저장 실패의 안내와 재시도 구분 |
-| 선택 경과 시간 시작값 | 같은 구간의 단조 증가 시계 값 |
+| 경과 시간 시작값 | 현재 활성 기록의 최초 관측 단조 시각. 갱신으로 재설정하지 않음 |
+| 활성 관측 revision | UID·구간·선택·연결·활성 매핑 변화에 따라 증가. 느린 라이브 조회의 적용 조건 |
 
 연결 단절·구간 종료 후 활성 키·억제 상태를 DB에서 복원하지 않는다. 이미 접수한 쓰기의 취소·삭제 보호는 해당 작업이 끝날 때까지 유지하며 구간 종료를 이유로 안전 검사를 먼저 해제하지 않는다.
 
@@ -455,7 +521,7 @@ WHERE owner_uid = :ownerUid
 DB의 collection_requested는 **마지막 저장 성공 값**이다. 현재 실행의 즉시 중지 여부를 DB 재조회 결과 하나로 되돌리지 않는다.
 
 - 중지는 먼저 접수를 차단하고 현재 의사를 OFF로 바꾼다. 그다음 OFF 저장을 요청한다.
-- 중지 저장 실패 시 현재 실행은 계속 중지한다. 재시도는 OFF 저장만 수행한다.
+- 중지 저장 실패 시 현재 실행은 계속 중지한다. 재시도는 현재 OFF 의사를 유지하며 BLOCK/DB OFF 저장만 수행한다.
 - 중지 뒤 늦은 원문 저장 실패는 보조 오류로 남기고 주 상태를 오류에 의한 수집 시도 상태로 바꾸지 않는다.
 - 원문 저장 오류 당시 의사가 ON이면 오류 차단 상태다. 재시도 성공·최신 의사·수집 조건을 모두 확인해야 재개한다.
 - 연결 복귀·탭 이동·과거 시작 요청 완료로 오류 차단을 자동 해제하지 않는다.
@@ -463,31 +529,72 @@ DB의 collection_requested는 **마지막 저장 성공 값**이다. 현재 실�
 - 저장 오류 차단에는 실행 중 blockId를 부여한다. 복구 접수·완료의 블록이 모두 같을 때만 해제하며, 중간의 새 오류는 새 블록으로 유지한다.
 - 중지 저장 재시도는 원래 실패 요청 ID와 현재 OFF 의사를 확인한다. 새 시작·다른 중지로 대체된 실패의 재시도는 DB·현재 제어 상태를 바꾸지 않는다.
 
-DB가 OFF를 저장하지 못하면 이전 성공 값 ON이 남을 수 있다. 이 값을 다음 프로세스의 수집 허가로 사용하지 않는다. 모든 새 프로세스의 현재 의사는 OFF이며 8.4절의 초기화와 사용자 시작을 거쳐야 한다. 따라서 중지 저장 실패 뒤 프로세스가 종료돼도 자동 재개는 금지된다. 저장 실패 사실을 별도로 영속 기록할 필요는 없다.
+DB OFF 저장이 실패하면 이전 ON이 남을 수 있다. 8.4절의 영속 BLOCK이 확정됐으면 다음 기동 재개를 차단한다. BLOCK 또는 DB OFF가 확정되기 전 프로세스 종료·양쪽 저장 실패에서는 현재 실행 중지만 보장하고 다음 기동의 중지 미보장 경고를 표시한다. DB ON만으로 안전 차단 성공을 추정하지 않는다.
 
 ### 8.3 제어값 저장
+
+저장 오류 복구의 쓰기 확인은 같은 UID의 기존 사용자 행을 한 트랜잭션에서 검증한 뒤, 현재 control_revision 조건으로 collection_requested와 control_revision을 동일한 값으로 UPDATE해 수행한다. 영향 행 1개와 커밋 성공을 확인한다. 설정·선택·규칙·기록·버전 값은 바꾸지 않으며 새 부모나 테스트 기록을 삽입하지 않는다. 읽기만 가능한 DB를 정상 쓰기 경로로 오인하지 않는다. SQL 실패는 롤백 후 조정 경계에서 오류로 변환한다. 이 확인은 실패한 알림 쓰기의 재전송이나 이전 커밋 여부 확정을 뜻하지 않는다.
 
 시작은 큐 공간 예약에 성공한 접수 지점에서 최신 제어 요청을 갱신한다. 유효한 중지는 저장 접수 성공 여부와 무관하게 즉시 최신 제어 요청·OFF·차단을 적용한다. 오래된 시작 명령은 저장 전 최신 여부를 확인해 생략하고, 완료 후에도 현재 의사·화면을 바꾸지 않는다. 이미 실행 중인 과거 ON 저장이 먼저 커밋돼도 현재 의사를 다시 켜지 않으며 뒤따르는 최신 OFF 저장은 기존 순서대로 처리한다.
 
 DB 갱신은 읽은 control_revision에 대한 조건부 UPDATE와 증가를 사용한다. 충돌 시 최신 명령만 재조회·재시도한다. 키워드·앱 중요도 저장이 오래된 user_preferences 전체 행으로 수집 의사를 덮어쓰지 않게 한다.
 
-같은 프로세스의 화면 복귀·일시 재연결은 현재 의사·권한·연결·선택 앱·저장 오류를 재확인한다. 새 프로세스·직접 로그인·UID 전환·로그아웃 후 재로그인은 사용자의 시작을 기다린다.
+같은 프로세스의 화면 복귀·일시 재연결은 현재 의사·권한·연결·선택 앱·저장 오류를 재확인한다. 기존 UID의 새 프로세스는 8.4절의 조건부 복원을, 직접 로그인·가입·UID 전환·재로그인은 OFF와 사용자 시작을 따른다.
 
 ### 8.4 새 프로세스의 수집 초기화
 
-- 모든 새 프로세스는 인증 확인·리스너 연결보다 먼저 현재 수집 의사를 OFF로 두고 게시·갱신·제거 이벤트 접수를 차단한다. DB의 이전 값이 ON이어도 적용하지 않는다.
-- UID 확인 후 해당 UID의 저장된 수집 의사를 OFF로 초기화한다. 기존 앱 선택·키워드·알림 기록·판정은 유지한다.
-- OFF 초기화가 대기 중이거나 실패하면 시작 요청을 허용하지 않는다. 실패 시 OFF 초기화만 재시도하며, 성공 자체로 수집하지 않는다.
-- 초기화 완료 뒤 사용자의 명시적 시작, ON 저장 성공, 최신 요청·수집 조건 재확인을 모두 거쳐야 수집한다. 리스너 연결·인증 복원·화면 복원은 시작 요청이 아니다.
-- 이 정책은 이전 중지 저장의 성공·실패와 관계없이 모든 새 프로세스에 적용한다. 실패 사실의 별도 영속 기록은 요구하지 않는다.
-- 같은 프로세스·같은 인증 문맥의 화면 재생성·백그라운드 복귀·일시 재연결은 OFF 초기화를 반복하지 않는다. 현재 의사가 ON이고 오류 차단이 없으며 수집 조건을 만족할 때만 새 구간으로 재연결할 수 있다.
-- 같은 문맥에서 초기화가 이미 완료됐다면 중복 요청은 현재 상태만 반환하고 OFF를 다시 저장하지 않는다. 진행 중 중복은 BUSY로 거부하며 실패한 초기화만 재시도한다.
+모든 새 프로세스는 인증·설정 확인이 끝날 때까지 현재 수집 의사를 OFF로 두고 게시·갱신·제거 이벤트 접수를 차단한다. 이는 준비 중의 기본값이며 저장된 ON을 무조건 OFF로 덮어쓰라는 뜻이 아니다.
 
-명시적 로그인·가입·UID 전환·로그아웃 후 재로그인도 새 인증 문맥을 OFF로 준비한다. 같은 UID의 토큰 갱신·화면 재구독은 새 인증 문맥으로 취급하지 않는다. 프로세스 재시작은 로그아웃·기록 삭제를 뜻하지 않는다.
+| 진입·조건 | 수집 정책 |
+| --- | --- |
+| PROCESS_RESTORE로 같은 UID 복원, 마지막 저장 의사 ON, 일치하는 유효 재개 허용 기록, 알림 접근 허용·선택 앱 존재·저장 준비 정상 | 사용자가 화면을 열지 않아도 조건 확인 후 새 수집 구간으로 자동 재개 |
+| 저장 의사 OFF 또는 재개 차단 기록 | 중지 유지. 명시적 수집 시작 필요 |
+| 직접 로그인·가입·UID 전환·로그아웃 후 재로그인 | 해당 UID를 OFF로 준비하고 재개를 차단. 명시적 수집 시작 필요 |
+| 권한 회수·마지막 수집 앱 해제 | 현재 접수 즉시 차단·OFF 저장·재개 차단. 재허용·재선택만으로 시작하지 않음 |
+| 설정/권한/재개 보호 기록 조회 실패·저장 경로 오류 | 접수 차단 및 오류 표시. 확인 실패를 ON·기본값·권한 거부로 확정하지 않음 |
+| 보호 기록 없음·손상·지원하지 않는 형식·UID/제어 버전 불일치 | 자동 재개 금지. 기존 기록·규칙은 유지하고 정상 준비 뒤 명시적 시작으로 새 허용 기록을 생성 |
 
-DB의 OFF 초기화는 사용자 부모 행 준비와 collection_requested=0 갱신을 같은 트랜잭션으로 처리한다. 기존 값이 ON일 때만 control_revision을 증가시키고 이미 OFF이면 불필요한 버전 증가는 하지 않는다. 커밋과 현재 contextId를 확인한 뒤에만 준비 완료로 공개한다.
+- 재개 허용은 현재 UID·collection_requested=ON·control_revision에 결합한다. 사용자 시작의 ON 커밋 및 최신 요청/문맥 검사가 성공한 뒤에만 허용 기록을 확정한다. ON을 유지하는 수집 앱 변경 등으로 제어 버전이 바뀌면 허용 기록도 현재 버전에 맞춰 확인한다. 키워드·앱 중요도·판정 점수 변경은 수집 의사를 바꾸지 않는다.
+- 사용자 중지·로그아웃·권한 회수·마지막 앱 해제·저장/큐 오류 차단은 메모리 접수를 먼저 닫고 재개 차단 기록을 요청한다. DB OFF 저장이 실패해도 차단 기록이 확정됐으면 예전 ON으로 다음 프로세스를 재개하지 않는다. 차단 기록 또는 DB OFF 중 하나가 확정돼야 해당 UID의 다음 기동 자동 재개 차단이 영속적으로 확인된 것이다.
+- 차단 기록과 DB OFF가 모두 확정되지 않았거나 그 전에 프로세스가 종료되면 다음 기동의 중지 유지까지 보장할 수 없다. 현재 실행의 중지는 유지하되 성공으로 표시하지 않고, '중지 상태를 저장하지 못했습니다. 다시 실행하면 수집이 재개될 수 있습니다. 다시 저장해 주세요.'라고 안내한다. 오래된 ON이나 허용 기록을 삭제했다고 추정하지 않는다.
+- 수집 저장 오류의 재개 차단은 현재 오류 ID의 명시적 복구 또는 사용자 시작이 쓰기 가능·최신 의사·현재 문맥을 확인한 뒤에만 해제한다. 사용자 중지 뒤의 늦은 시작/복구 완료는 허용 기록을 다시 만들지 못한다. 화면 복귀·리스너 연결만으로 차단 기록을 해제하지 않는다.
+- Application 소유의 단일 런타임을 화면 진입과 실제 리스너 기동에서 공통으로 준비한다. 서비스만 기동돼도 같은 인증·DB·보호 기록·큐를 사용하고, 준비 전 원문 읽기/저장은 차단한다. 서비스 기동 자체는 로그인이나 사용자 시작을 대신하지 않는다.
+- 자동 재개는 새로 관측하는 이벤트부터 처리한다. 과거 활성 알림 일괄 편입·중단 구간 복원·이전 큐 재전송은 하지 않는다. 수집 구간 ID·활성 연결·삭제 억제·반응 시간 기준은 복원하지 않으며 기존 구간과 새 구간의 기록 정책을 따른다.
+- 같은 인증 문맥의 화면 재생성·백그라운드 복귀·일시 재연결은 기동 준비를 반복하지 않는다. READY 중복은 현재 상태를 반환하고, PENDING은 BUSY, FAILED는 명시적 재시도만 처리한다. 준비 완료 직전에도 현재 UID·진입 이유·최신 중지/오류를 다시 검사한다.
 
-기동 초기화 완료·blockId·실패 요청 ID는 현재 실행의 상태다. 새 영속 테이블은 추가하지 않으며 과거 ON을 현재 의사로 다시 적용하지 않는다.
+인증 상태의 PROCESS_RESTORE와 직접 SIGN_IN·SIGN_UP·ACCOUNT_SWITCH를 구분한다. 같은 UID의 토큰 갱신은 기존 문맥을 유지한다. 프로세스 재시작은 로그아웃·기록 삭제가 아니며 재개 허용 기록이 없는 기존 설치도 수동 시작 후부터 이 정책을 사용한다.
+
+**재개 보호 기록**은 알림 원문·구간·큐 복원을 위한 DB 테이블이 아니라 수집 제어의 작은 기기 전용 보조 기록이다. Room 5개 테이블·notification_projection·스키마 버전 1은 유지하며 notification_records의 열은 추가하지 않는다.
+
+- ResumeGuardStore는 UID별 ALLOW/BLOCK 상태, 허용이 대응하는 controlRevision, 형식 버전과 제어 요청 순서 검증에 필요한 값만 보관한다. 알림 원문·비밀번호·인증 토큰을 넣지 않는다. 기기 백업/이전에서 제외하고 완료 여부를 확인할 수 있는 원자적 파일 교체 등으로 기록한다.
+- ALLOW는 현재 UID의 DB ON과 같은 controlRevision을 확인해야 유효하다. 파일 없음·손상·읽기 실패·불일치에서는 자동 재개하지 않는다. BLOCK은 DB에 예전 ON이 남아 있어도 우선한다. 앱 전체의 마지막 계정 값 하나를 UID별 기록 대신 사용하지 않는다.
+- 시작: 최신 요청에 대한 차단/준비 상태 → DB ON 커밋·현재 UID/요청 확인 → 같은 버전의 ALLOW 확정 → 현재 조건을 확인해 접수 허용. 허용 기록 저장 실패는 시작 성공이 아니며 접수를 열지 않는다.
+- 중지: 접수를 즉시 닫고 현재 의사를 OFF로 전환 → 보호 기록 BLOCK 요청 → DB OFF 저장. 보호 기록 요청은 원문 쓰기 큐 예약 실패 때문에 생략하지 않는다. 실제 파일 I/O·DB·SDK 호출은 짧은 admissionLock 안에서 기다리지 않는다. 보호 기록 완료와 DB 제어 작업은 같은 UID/최신 제어 순서로 검증해 오래된 ALLOW가 최신 BLOCK을 덮어쓰지 못하게 한다.
+- DB OFF만 확정됐으면 다음 기동은 DB OFF 때문에 중지다. BLOCK만 확정됐으면 DB ON이 남아 있어도 자동 재개하지 않는다. 두 저장이 모두 미확정이면 현재 메모리 중지와 별도로 다음 기동 중지 미보장 경고를 제공한다. 로그아웃도 원래 UID에 같은 보호를 적용하며 인증 종료 성공과 중지 DB 저장·보호 기록 성공 여부를 혼동하지 않는다.
+- 저장/큐 오류는 BLOCK을 유지하고 원래 blockId의 명시적 복구만 최신 의사/문맥 확인 후 ALLOW를 다시 확정한다. 선택 앱 변경으로 ON을 유지할 때도 새 controlRevision의 허용 기록을 확정한다. 단순 Room 조회·DB 파일 재개방은 보호 기록이나 수집 의사를 바꾸지 않는다.
+- 초기화 완료·blockId·실패 요청 ID·구간·허가·삭제 억제는 계속 메모리 상태다. 영속화하는 것은 오류 객체/원문/구간 이력이 아니라 자동 재개 허용/차단과 검증용 제어 메타데이터뿐이다.
+
+직접 인증 또는 강제 OFF 준비에 쓰는 initializeCollectionOff는 부모 준비와 collection_requested=0 갱신을 같은 트랜잭션으로 처리한다. ON→OFF일 때만 control_revision을 증가시킨다. PROCESS_RESTORE의 조회 경로는 ensureUser/readSnapshot으로 기존 ON·버전을 보존하며, 해당 이유만으로 initializeCollectionOff를 호출하지 않는다.
+
+### 8.4.1 재개 보호 기록의 파일 저장
+
+AtomicFileResumeGuardStore는 applicationContext.noBackupFilesDir 아래 collection_resume/<SHA-256(uid)>.json 상대 경로를 사용한다. UID 원문을 파일명·로그에 넣지 않고 파일의 ownerUid를 현재 UID와 다시 비교한다. 본체·임시/백업 파일 모두 같은 앱 전용 비백업 디렉터리에 둔다. getNoBackupFilesDir는 자동 클라우드 백업 제외 경로를 제공하며 기기 이전 정책도 기존 T-21에서 함께 확인한다. [Android Context](https://developer.android.com/reference/android/content/Context#getNoBackupFilesDir())
+
+| 필드 | 제약 |
+| --- | --- |
+| formatVersion | 최초 1. 미지원 버전은 자동 재개 불가 |
+| ownerUid | 현재 인증 UID와 정확히 일치해야 함 |
+| state | ALLOW 또는 BLOCK만 허용 |
+| controlRevision | ALLOW일 때 0 이상 정수로 DB 제어 버전과 일치. BLOCK에서는 null |
+| operationId | 해당 파일 쓰기 요청을 구분하는 비어 있지 않은 고유 값. 재읽기 때 같은 요청의 저장 결과인지 확인 |
+
+파일은 최대 8 KiB의 UTF-8 JSON으로 제한한다. 필요한 필드 누락·잘못된 형식·잘림·과대 크기는 Invalid로 처리하고 자동 재개하지 않는다. 보조 파일이 존재한다는 이유로 직접 읽거나 수정하지 않고 AtomicFile.openRead로 읽는다. 파일 없음과 I/O 실패를 구분하며 기본 ALLOW를 생성하지 않는다.
+
+Android AtomicFile의 startWrite/finishWrite/failWrite를 사용하고 어댑터 자체 Mutex로 모든 파일 접근을 보호한다. AtomicFile 자체는 스레드/프로세스 잠금을 제공하지 않는다. [Android AtomicFile](https://developer.android.com/reference/android/util/AtomicFile)
+
+쓰기 성공은 write·flush·FileDescriptor.sync 이후 finishWrite를 거친 뒤 같은 Mutex 안에서 openRead로 다시 읽어 요청한 모든 필드와 operationId가 일치할 때만 Confirmed다. 실패 시 열린 스트림은 failWrite로 정리하고 이전 기록이 바뀌지 않았다고 추정하지 않는다. 취소/예외/재읽기 불일치도 저장 확정이 아니며 해당 제어 시도의 미확정 결과로 전달한다. 원시 내용·실제 UID·파일 경로를 오류/로그에 포함하지 않는다.
+
+ALLOW는 DB의 같은 UID·ON·controlRevision과 조합해 읽는다. BLOCK에는 원문·앱 목록·키워드·시간 경과 상태·삭제 키를 복사하지 않는다. 기존 설치의 파일 없음은 중지로 처리하고 사용자의 정상 START 성공으로 첫 ALLOW를 생성한다. DB와 파일의 원자적 동시 커밋을 가정하지 않으며 명세 4.6의 부분 성공/모두 미확정 규칙을 적용한다.
 
 ## 9. 통계와 읽기 일관성
 
@@ -510,7 +617,7 @@ DB의 OFF 초기화는 사용자 부모 행 준비와 collection_requested=0 갱
 
 빈 결과에서 SUM이 NULL을 반환하는 경우를 0으로 변환한다. 정상 빈 결과와 SQL·디코딩 실패는 구분한다.
 
-비율은 실수로 계산해 정수 나눗셈의 절삭을 피한다. 예를 들어 100.0 × C ÷ N을 사용하며 N=0은 계산 전에 분기한다. 분포의 N=0은 0%와 대상 없음, 관측 클릭 비중의 N=0은 관측 없음으로 표시한다.
+판정·처리 방식 비율은 실수로 계산한다. 기본 분모는 N, 앱별 처리 방식의 분모는 해당 앱의 기본 건수다. 분모 0이면 분포는 0%와 대상 없음으로 표시한다. C/N을 클릭률·열람률로 표시하거나 하나의 대표 반응 비율로 축약하지 않는다.
 
 ### 9.2 같은 읽기 결과
 
@@ -536,11 +643,36 @@ Room의 테이블 변경 관측과 별도로 CalendarRefreshSource를 기간 의
 
 백그라운드에서 타이머가 지연되면 복귀/재구독 때 최신 기준으로 한 번 재계산한다. 새 범위가 실패하면 그 범위의 오류를 공개하며 이전 날짜 결과를 현재 0건·현재 집계로 표시하지 않는다. 전체 기간만 조회하는 목록은 날짜 경계만으로 시간 필터를 추가하지 않는다. 관측 시각·판정·반응 원본 행은 변경하지 않는다.
 
-### 9.3 선택 시간 지표
+### 9.3 경과 시간과 선택 평균
 
-C 중 click_elapsed_ms가 유효한 K건만 평균을 계산한다. NULL은 0초로 바꾸지 않는다. 평균·K·C−K를 제공하고 K=0이면 관측 없음이다.
+제거된 기록은 removal_elapsed_ms를 사용한다. 미제거 기록의 현재 경과 시간은 같은 구간의 메모리 최초 단조 시각과 조회 시각으로 계산하며 DB에 매 순간 저장하지 않는다. 연속성 상실·재시작 후 시작값을 추정·복원하지 않는다. 시간 모름인 C·D도 기본 반응 집계에 남긴다.
 
-경과 시간은 현재 구간의 메모리 시작값으로 계산한 최종 duration만 저장한다. 프로세스 재시작 이후 단조 증가 시계의 시작점을 복원하는 열·테이블은 만들지 않는다.
+선택 평균을 구현하면 처리 방식별 유효 표본 K·시간 모름 수·평균을 같은 조회 결과로 제공한다. 평균은 유효 경과 시간만으로 계산하고 K=0은 NULL·관측 없음이다. 시간 측정·처리 방식 분류의 필수 여부는 평균 표시 구현 여부에 의존하지 않는다.
+
+### 9.4 처리 방식과 현재 활성 확인
+
+조회 대상 N과 반응 C/D/O/M을 먼저 같은 DB 읽기 스냅샷에서 확정한다. 다음 분류는 같은 기준 시각·현재 구간 관측을 사용하며 합은 N, 각 앱별 합은 해당 앱의 기본 건수다.
+
+| 반응 | ProcessingKind | 조건 |
+| --- | --- | --- |
+| C | CLICK_IMMEDIATE | 유효 경과 시간 180000ms 이하 |
+| C | CLICK_LATER | 유효 경과 시간 180000ms 초과 |
+| C | CLICK_TIME_UNKNOWN | 제거 시간 NULL |
+| D | DISMISS_IMMEDIATE | 유효 경과 시간 180000ms 이하 |
+| D | DISMISS_LATER | 유효 경과 시간 180000ms 초과 |
+| D | DISMISS_TIME_UNKNOWN | 제거 시간 NULL |
+| M | PENDING | 현재 구간의 활성 매핑·OS 존재·시작값이 유효하고 현재 경과 1800000ms 미만 |
+| M | LONG_REMAINING | 위 조건에서 현재 경과 1800000ms 이상 |
+| M | UNOBSERVED_UNKNOWN | 나머지. 화면의 '못 봄'이며 실제 미열람을 뜻하지 않음 |
+| O | OTHER_REMOVED | 나머지 유효 제거. 화면의 '앱이 거둬감' |
+
+현재 상태 확인은 연결된 리스너가 현재 UID·구간에서 추적한 키만 대상으로 수행한다. 오래된 DB 키를 재연결하거나 기존 OS 알림을 INSERT하지 않는다. 권한/연결 상실·중단·조회 실패·확인되지 않은 키는 M에서 UNOBSERVED_UNKNOWN이다. OS 목록 부재를 실제 제거 이벤트나 삭제 억제 해제로 처리하지 않는다.
+
+Repository는 DB 조회·라이브 조회 전에 문맥/구간과 관측 revision을 고정하고, 결과 공개 전 다시 확인한다. 도중 관측 문맥이 바뀌면 해당 라이브 결과를 버린다. 현재 요청은 새 관측 기준으로 제한적으로 재조회할 수 있고, 확인되지 않은 M은 못 봄으로 반환한다. 실제 DB 읽기 실패는 0건·못 봄 분포로 숨기지 않는다. OS 조회·복잡한 JSON 검증은 DB 트랜잭션 밖에서 수행한다.
+
+서로 다른 Flow의 최신 값을 임의로 합치지 않는다. 처리 기록·집계·오래 남은 목록은 같은 readAt과 단조 기준을 사용한다. LONG_REMAINING 목록은 유효 현재 경과 시간 내림차순, 동률은 first_observed_at·record_id 오름차순으로 최대 5건이다. 구독 시작·전경 복귀·관측 변경·현재 M의 30분 경계에서 새 읽기를 구성한다. 백그라운드 정확 실행은 요구하지 않고 복귀 시 재확인한다. 자정/시간대 갱신은 9.2.1절과 함께 적용한다.
+
+활성 조회는 NotificationListenerService의 연결 확인 후 키별 조회를 사용한다. 경과 시간은 표시용 epoch가 아니라 깊은 절전을 포함하는 단조 시계를 사용한다. [활성 알림 API](https://developer.android.com/reference/android/service/notification/NotificationListenerService#getActiveNotifications(java.lang.String[])), [SystemClock](https://developer.android.com/reference/android/os/SystemClock#elapsedRealtime()).
 
 ## 10. 보존과 스키마 관리
 
@@ -562,23 +694,23 @@ Room의 destructive migration fallback은 경로가 없을 때 데이터를 재�
 | --- | --- | --- | --- |
 | DB-01 | 부모 설정 초기화·UID A/B | 기존 값 보존, 다른 UID 조회·수정 불가 | AUTH-02~05 |
 | DB-02 | 키워드 중복·동시 등록·자기 수정 | UNIQUE와 정규화 일치, 기존 항목 보존 | KEY-02~07 |
-| DB-03 | 앱 선택·중요도 동시 변경 | 서로의 열을 초기화하지 않고 마지막 해제 시 의사 OFF | APP-01~05, COL-02 |
+| DB-03 | 앱 선택·중요도 동시 변경 | 서로의 테이블을 초기화하지 않고 마지막 선택 해제 시 의사 OFF | APP-01~05, COL-02 |
 | DB-04 | 같은 구간 갱신·새 생명주기·같은 내용 | 같은 기록만 UPDATE, 키·내용으로 별개 기록 병합 없음 | COL-05~06 |
 | DB-05 | 원문 갱신 중 수동 중요 저장 | 분석 결과만 무효화, user_importance 유지 | ANL-07, ARC-03~05 |
 | DB-06 | 같은 버전의 이전 분석 실패가 늦게 완료 | generation 조건으로 새 결과 덮어쓰기 방지 | ANL-08~09 |
-| DB-07 | 분석 중 키워드 삭제·앱 설정 변경 | 시작 스냅샷과 결과 근거 일치, 과거 근거 보존 | KEY-04, ANL-01~06 |
+| DB-07 | 분석 중 키워드 삭제·앱/점수 설정 변경 | 원래 AnalysisInput의 버전·앱 중요도·설정과 결과 근거 일치, 과거 근거 보존 | KEY-04, ANL-01~06, CFG-04 |
 | DB-08 | 개별·전체 삭제와 접수 전후 저장 | 삭제 장벽 이후 이전 INSERT 복원 없음, 새 키는 수집 가능 | COL-09~10 |
 | DB-09 | 과거 기록 삭제와 같은 키의 새 활성 기록 | 삭제한 recordId만 대상, 새 기록을 억제하지 않음 | COL-05, COL-10 |
 | DB-10 | 중복·지연 제거 | 원래 UID·recordId 최초 제거만 갱신, C/D 중복 없음 | COL-07~08 |
 | DB-11 | 그룹 요약·지속·수동 중요 | X에는 남고 A에는 포함, N/I/C/D에서는 제외 | COL-12, STAT-01~06 |
-| DB-12 | 상태·판정·반응·앱별 집계 | 세 불변식·목록 건수 일치, 미관측·실패를 일반으로 대체하지 않음 | STAT-02~07 |
+| DB-12 | 판정·반응·처리 방식·앱별 집계 | T/N/A/I와 10종 합·앱별 합 일치, 실패·미관측을 일반으로 대체하지 않음 | STAT-02~07, STAT-12 |
 | DB-13 | %, _, ! 포함 검색·빈 검색 | 와일드카드가 아닌 단순 포함, UID·필터 유지 | 명세 3.3 |
 | DB-14 | 원문 저장 오류·중지 설정 저장 실패 | 현재 의사 보존, 사용자 중지 후에는 OFF 유지, 오류 구분·재시도 의미 보존 | FLOW-20~22, AC-17 |
 | DB-15 | 프로세스 종료 후 RUNNING | 현재 UID만 실패로 정리, 오래된 결과 거부·재시도 가능 | ANL-08~09, ARC-06 |
-| DB-16 | 선택 경과 시간 미측정·무효·표본 없음 | C는 유지, K와 제외 수·관측 없음 일치 | STAT-11 |
+| DB-16 | 경과 시간 미측정·무효·표본 없음 | C/D 반응 건수 유지, 시간 모름 분류·선택 평균 표본/NULL 일치 | STAT-11, AC-24 |
 | DB-17 | migration·백업·샘플 | 기록 보존·원문 외부 복제 제외·실사용 분리 | COL-14, STAT-10 |
-| DB-18 | 정상 수집 또는 중지 저장 실패·이전 ON·새 프로세스 | 메모리 OFF, DB OFF 초기화 후에도 사용자 시작 필요. 리스너 연결만으로 재개 없음 | AC-19, FLOW-24, IFC-01 |
-| DB-19 | 기동 OFF 초기화 대기·실패·재시도·중복 | 준비 전 수집 차단, 성공만으로 ON 전환 없음. READY 중복은 OFF 재저장 없음, 규칙·기록 보존 | AC-19, FLOW-25, FLOW-27, IFC-04, IFC-19 |
+| DB-18 | 기존 UID 정상 ON 복원·OFF/BLOCK·직접 인증 | 같은 버전 ALLOW+현재 조건일 때만 새 구간, 보호 기록 없음/불일치·직접 인증은 재개 금지. 화면 없는 기동도 동일 | AC-19, FLOW-24, IFC-01 |
+| DB-19 | 기동 준비 대기·오류·중지 저장 실패·중복 | 준비 전 접수 차단. DB OFF 또는 BLOCK 확정 시 다음 기동 재개 금지, 양쪽 미확정 경고. READY 중복·늦은 ALLOW가 현재 상태를 바꾸지 않음 | AC-19, FLOW-25, FLOW-27, IFC-03~04, IFC-19 |
 | DB-20 | 삭제 억제 → 실제 제거 → 같은 키 새 게시 | 행 조회 전에 억제 해제, 삭제 행·반응 복원 없이 새 recordId 생성 | AC-20, FLOW-26 |
 | DB-21 | 억제 중 내용 변경·시간 경과·과거 구간 제거 | 현재 억제 항목을 해제하지 않고 삭제된 recordId의 지연 작업 무효화 유지 | COL-10, AC-20 |
 | DB-22 | 오류 복구 중 새로운 저장 실패 | 이전 블록의 복구 성공으로 새 오류 차단을 해제하지 않음 | FLOW-28, IFC-21 |
@@ -586,23 +718,34 @@ Room의 destructive migration fallback은 경로가 없을 때 데이터를 재�
 | DB-24 | 큐 공간 예약 실패 중 생성·제거·삭제·중지 | 일반 미접수 명령의 연결·억제·DB 효과 없음. 중지는 즉시 OFF·차단, 실패 ID로 재시도 | AC-21, FLOW-29, IFC-23~24 |
 | DB-25 | 접수된 작업의 처리 실패·작업자 종료 | 결과/수집 오류 통지, 미완료 티켓 방치·종속 UPSERT·삭제 복원·자동 재전송 없음. 정상 큐는 접수 순서 유지 | AC-21, FLOW-29, IFC-24~25 |
 | DB-26 | DB 변경 없는 자정·시각/시간대 변경·복귀 | 새 경계로 DAO 재구성, 같은 읽기 스냅샷과 현재 세대만 공개, 원본 관측 시각 유지 | AC-22, FLOW-30, IFC-26 |
+| DB-27 | 세 점수 저장·기본 복원·동일값·UID A/B | 범위/5점 단위·원자 저장, 실제 변경만 rules_revision 증가, 제어/타 규칙 보존 | CFG-01~06, AC-23, IFC-27 |
+| DB-28 | 광고 일반 확정·점수 NULL·수동 중요 | AD_LABEL을 정상 완료/NORMAL로 조회, 단일 근거·입력 앱 중요도 보존·가짜 점수 없음·사용자 판정 우선 | ANL-05~06, AC-04, IFC-28 |
+| DB-29 | 제목/본문 동일·분류만 변경 | 내용 버전·세대 무효화, 예전 분류 결과 폐기 | COL-06, ANL-07~08, IFC-29 |
+| DB-30 | 클릭/삭제의 3분 경계·중복 제거 | 180000ms 포함, 최초 유효 제거만 저장, NULL은 시간 모름 | AC-09, AC-24, IFC-30 |
+| DB-31 | 활성·단절·조회 실패·같은 키 다른 구간 | 현재 매핑만 PENDING/LONG_REMAINING, 미확인은 못 봄, 기존 기록 편입/제거 확정 없음 | STAT-06, STAT-13, AC-24, IFC-31 |
+| DB-32 | DB 변경 없는 30분 경계·느린 활성 조회 | 같은 기준 시각으로 재분류, 오래된 관측 문맥 폐기·처리 방식 합=N | STAT-06, STAT-12~13, IFC-32 |
+| DB-33 | 세 점수 NULL·부분 NULL·기본 복원·중요도 초기화 | 모두 NULL만 미저장, 유효값 동일 시 버전 유지, 부분 NULL은 오류, 중요도 삭제 후 수집 선택 유지 | CFG-01~06, APP-03~05, IFC-33 |
+| DB-34 | 과거 인증 문맥의 규칙/점수 요청·동시 쓰기 | 새 요청은 STALE_CONTEXT, 접수된 변경은 원래 UID·순서 유지, 큐 실패와 결과 통지 보장 | AUTH-04~05, AC-21, IFC-34 |
 
 표의 FLOW 식별자는 화면 흐름 설계서, 나머지는 기능 명세서의 요구사항이다.
 
 ## 12. 연결 설계 인계
 
-아래 경계는 연결 인터페이스 문서에서 선언하며 실제 구현 범위는 구현·검증 상태에서 확인한다.
+아래는 DB 어댑터와 내부 실행 계층의 연결 계약이다. 공개 Repository·분석기 시그니처와 별도로 구현·검증한다.
 
 | 경계 | 필요한 계약 |
 | --- | --- |
-| 인증 → 사용자 공간 | 확인된 UID 전달·초기화·계정 전환 작업 취소 |
+| 인증 → 사용자 공간 | 확인된 UID/contextId·초기화·과거 조회/미접수 요청 무효화, 이미 접수한 쓰기는 원래 UID 정책 적용 |
 | 리스너 → 쓰기 조정기 | 수집 문맥·recordId·접수 순서·신규/갱신/제거 구분 |
-| 수집 제어 → 설정 저장 | 새 프로세스 OFF 초기화·수동 시작, 즉시 차단·최신 명령·성공/실패·재시도 |
-| 저장소 → 분석기 | 원자적인 입력 스냅샷·내용 버전·분석 세대 |
-| 분석기 → 저장소 | 조건부 결과 반영·오래된 결과 폐기 |
-| 화면 → 기록·규칙 저장소 | UID별 명시 동작·없음/중복/오류 구분 |
-| 집계 → 화면 | 일관된 요약 묶음·기간·유형·A/I 범위 |
+| 수집 제어 → 설정 저장 | 조건부 기동 복원·직접 인증 OFF·재개 보호 기록, 즉시 차단·최신 명령·성공/실패·재시도 |
+| ScoringSettingsStore → user_preferences | 세 points 열의 미저장 NULL·범위·원자 저장·실제 변경 시 규칙 버전 증가 |
+| AppImportanceStore → app_importance | UID별 중요도 맵·NORMAL 삭제·수집 선택 테이블 독립·규칙 버전 원자 증가 |
+| KeywordStore → keyword_rules | StoredKeywords의 정렬/규칙 버전·UNIQUE·편집 대상 없음·변경과 버전 원자성 |
+| 저장소 → 분석기 | 분류·세 점수 포함 원자 입력 스냅샷·내용 버전·분석 세대 |
+| 분석기 → 저장소 | 원래 AnalysisInput과 output 전달·AD_LABEL 단일 근거 변환·조건부 결과 반영·오래된 결과 폐기 |
+| 화면 → 기록·규칙·점수 저장소 | 공개 메서드 유지·현재 contextId 검증·공통 동기 접수·없음/중복/오류 구분 |
+| 집계 → 화면 | 고정 DB+현재 관측의 요약·기간·A/I·처리 방식·기준 시각 |
 
-주 담당은 양승훈이며, 인증·키워드·수동 판정은 진승재, 분석 스냅샷·결과·집계는 김현우와 함께 확인한다.
+Room 어댑터·공통 쓰기 조정·현재 인증 문맥 검증·AnalysisRunner·활성 조회와 처리 방식 모델 연결은 양승훈 담당이다. 인증·키워드·수동 판정의 공개 계약은 진승재, 분석기·설정 화면·홈/리포트의 공개 계약은 김현우 영역을 사용한다. 처리 방식 모델 확장 시 공통 타입·Repository·호출부·합성 샘플을 함께 맞춘다.
 
 공통 계약은 [연결 인터페이스](./NotificationInsight-interface-design.md)를 따른다.

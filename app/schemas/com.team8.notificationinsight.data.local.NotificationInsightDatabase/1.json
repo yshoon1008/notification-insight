@@ -1,0 +1,470 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "723ddb2acde6597693785d91935dcebc",
+    "entities": [
+      {
+        "tableName": "user_preferences",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`owner_uid` TEXT NOT NULL, `collection_requested` INTEGER NOT NULL DEFAULT 0, `control_revision` INTEGER NOT NULL DEFAULT 0, `rules_revision` INTEGER NOT NULL DEFAULT 0, `keyword_points` INTEGER DEFAULT NULL, `app_points` INTEGER DEFAULT NULL, `category_points` INTEGER DEFAULT NULL, PRIMARY KEY(`owner_uid`))",
+        "fields": [
+          {
+            "fieldPath": "ownerUid",
+            "columnName": "owner_uid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "collectionRequested",
+            "columnName": "collection_requested",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "controlRevision",
+            "columnName": "control_revision",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "rulesRevision",
+            "columnName": "rules_revision",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "keywordPoints",
+            "columnName": "keyword_points",
+            "affinity": "INTEGER",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "appPoints",
+            "columnName": "app_points",
+            "affinity": "INTEGER",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "categoryPoints",
+            "columnName": "category_points",
+            "affinity": "INTEGER",
+            "defaultValue": "NULL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "owner_uid"
+          ]
+        }
+      },
+      {
+        "tableName": "app_preferences",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`owner_uid` TEXT NOT NULL, `package_name` TEXT NOT NULL, `collection_enabled` INTEGER NOT NULL DEFAULT 0, `app_label_cache` TEXT DEFAULT NULL, PRIMARY KEY(`owner_uid`, `package_name`), FOREIGN KEY(`owner_uid`) REFERENCES `user_preferences`(`owner_uid`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "ownerUid",
+            "columnName": "owner_uid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "packageName",
+            "columnName": "package_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "collectionEnabled",
+            "columnName": "collection_enabled",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "appLabelCache",
+            "columnName": "app_label_cache",
+            "affinity": "TEXT",
+            "defaultValue": "NULL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "owner_uid",
+            "package_name"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "user_preferences",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "owner_uid"
+            ],
+            "referencedColumns": [
+              "owner_uid"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "app_importance",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`owner_uid` TEXT NOT NULL, `package_name` TEXT NOT NULL, `importance` TEXT NOT NULL, PRIMARY KEY(`owner_uid`, `package_name`), FOREIGN KEY(`owner_uid`) REFERENCES `user_preferences`(`owner_uid`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "ownerUid",
+            "columnName": "owner_uid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "packageName",
+            "columnName": "package_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "importance",
+            "columnName": "importance",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "owner_uid",
+            "package_name"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "user_preferences",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "owner_uid"
+            ],
+            "referencedColumns": [
+              "owner_uid"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "keyword_rules",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`owner_uid` TEXT NOT NULL, `keyword_id` TEXT NOT NULL, `phrase` TEXT NOT NULL, `normalized_phrase` TEXT NOT NULL, `direction` TEXT NOT NULL DEFAULT 'INCREASE', `enabled` INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(`owner_uid`, `keyword_id`), FOREIGN KEY(`owner_uid`) REFERENCES `user_preferences`(`owner_uid`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "ownerUid",
+            "columnName": "owner_uid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "keywordId",
+            "columnName": "keyword_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "phrase",
+            "columnName": "phrase",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "normalizedPhrase",
+            "columnName": "normalized_phrase",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "direction",
+            "columnName": "direction",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'INCREASE'"
+          },
+          {
+            "fieldPath": "enabled",
+            "columnName": "enabled",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "1"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "owner_uid",
+            "keyword_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_keyword_rules_owner_uid_normalized_phrase",
+            "unique": true,
+            "columnNames": [
+              "owner_uid",
+              "normalized_phrase"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_keyword_rules_owner_uid_normalized_phrase` ON `${TABLE_NAME}` (`owner_uid`, `normalized_phrase`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "user_preferences",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "owner_uid"
+            ],
+            "referencedColumns": [
+              "owner_uid"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "notification_records",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`owner_uid` TEXT NOT NULL, `record_id` TEXT NOT NULL, `system_notification_key` TEXT NOT NULL, `package_name` TEXT NOT NULL, `first_observed_at` INTEGER NOT NULL, `last_content_updated_at` INTEGER NOT NULL, `analysis_status` TEXT NOT NULL, `app_label` TEXT DEFAULT NULL, `title` TEXT DEFAULT NULL, `body` TEXT DEFAULT NULL, `notification_category` TEXT DEFAULT NULL, `content_version` INTEGER NOT NULL DEFAULT 1, `is_group_summary` INTEGER NOT NULL DEFAULT 0, `is_ongoing` INTEGER NOT NULL DEFAULT 0, `analysis_generation` INTEGER NOT NULL DEFAULT 0, `analysis_content_version` INTEGER DEFAULT NULL, `analysis_rules_revision` INTEGER DEFAULT NULL, `analysis_algorithm_version` TEXT DEFAULT NULL, `analysis_decision_rule` TEXT DEFAULT NULL, `analysis_score` INTEGER DEFAULT NULL, `auto_importance` TEXT DEFAULT NULL, `analysis_app_importance` TEXT DEFAULT NULL, `analysis_reason_json` TEXT DEFAULT NULL, `analysis_error_code` TEXT DEFAULT NULL, `user_importance` TEXT DEFAULT NULL, `removed_observed_at` INTEGER DEFAULT NULL, `removal_reason` INTEGER DEFAULT NULL, `removal_elapsed_ms` INTEGER DEFAULT NULL, PRIMARY KEY(`owner_uid`, `record_id`), FOREIGN KEY(`owner_uid`) REFERENCES `user_preferences`(`owner_uid`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "ownerUid",
+            "columnName": "owner_uid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "recordId",
+            "columnName": "record_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "systemNotificationKey",
+            "columnName": "system_notification_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "packageName",
+            "columnName": "package_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "firstObservedAt",
+            "columnName": "first_observed_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastContentUpdatedAt",
+            "columnName": "last_content_updated_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "analysisStatus",
+            "columnName": "analysis_status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "appLabel",
+            "columnName": "app_label",
+            "affinity": "TEXT",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "body",
+            "columnName": "body",
+            "affinity": "TEXT",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "notificationCategory",
+            "columnName": "notification_category",
+            "affinity": "TEXT",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "contentVersion",
+            "columnName": "content_version",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "1"
+          },
+          {
+            "fieldPath": "isGroupSummary",
+            "columnName": "is_group_summary",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "isOngoing",
+            "columnName": "is_ongoing",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "analysisGeneration",
+            "columnName": "analysis_generation",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "analysisContentVersion",
+            "columnName": "analysis_content_version",
+            "affinity": "INTEGER",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "analysisRulesRevision",
+            "columnName": "analysis_rules_revision",
+            "affinity": "INTEGER",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "analysisAlgorithmVersion",
+            "columnName": "analysis_algorithm_version",
+            "affinity": "TEXT",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "analysisDecisionRule",
+            "columnName": "analysis_decision_rule",
+            "affinity": "TEXT",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "analysisScore",
+            "columnName": "analysis_score",
+            "affinity": "INTEGER",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "autoImportance",
+            "columnName": "auto_importance",
+            "affinity": "TEXT",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "analysisAppImportance",
+            "columnName": "analysis_app_importance",
+            "affinity": "TEXT",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "analysisReasonJson",
+            "columnName": "analysis_reason_json",
+            "affinity": "TEXT",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "analysisErrorCode",
+            "columnName": "analysis_error_code",
+            "affinity": "TEXT",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "userImportance",
+            "columnName": "user_importance",
+            "affinity": "TEXT",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "removedObservedAt",
+            "columnName": "removed_observed_at",
+            "affinity": "INTEGER",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "removalReason",
+            "columnName": "removal_reason",
+            "affinity": "INTEGER",
+            "defaultValue": "NULL"
+          },
+          {
+            "fieldPath": "removalElapsedMs",
+            "columnName": "removal_elapsed_ms",
+            "affinity": "INTEGER",
+            "defaultValue": "NULL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "owner_uid",
+            "record_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_notification_records_owner_uid_first_observed_at_record_id",
+            "unique": false,
+            "columnNames": [
+              "owner_uid",
+              "first_observed_at",
+              "record_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_notification_records_owner_uid_first_observed_at_record_id` ON `${TABLE_NAME}` (`owner_uid`, `first_observed_at`, `record_id`)"
+          },
+          {
+            "name": "index_notification_records_owner_uid_package_name_first_observed_at_record_id",
+            "unique": false,
+            "columnNames": [
+              "owner_uid",
+              "package_name",
+              "first_observed_at",
+              "record_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_notification_records_owner_uid_package_name_first_observed_at_record_id` ON `${TABLE_NAME}` (`owner_uid`, `package_name`, `first_observed_at`, `record_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "user_preferences",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "owner_uid"
+            ],
+            "referencedColumns": [
+              "owner_uid"
+            ]
+          }
+        ]
+      }
+    ],
+    "views": [
+      {
+        "viewName": "notification_projection",
+        "createSql": "CREATE VIEW `${VIEW_NAME}` AS SELECT checked.*,\n        CASE\n            WHEN checked.user_importance IS NOT NULL THEN checked.user_importance\n            WHEN checked.has_valid_auto_analysis = 1 THEN checked.auto_importance\n            ELSE NULL\n        END AS effective_importance,\n        CASE\n            WHEN checked.removed_observed_at IS NULL OR checked.removal_reason IS NULL THEN 'UNOBSERVED'\n            WHEN checked.removal_reason = 1 THEN 'CLICK'\n            WHEN checked.removal_reason IN (2, 3) THEN 'DISMISSED'\n            ELSE 'OTHER'\n        END AS reaction_state,\n        CASE\n            WHEN checked.removed_observed_at IS NOT NULL AND checked.removal_reason IS NOT NULL\n                AND checked.removal_elapsed_ms IS NOT NULL AND checked.removal_elapsed_ms >= 0\n            THEN 1 ELSE 0\n        END AS has_valid_removal_elapsed\n    FROM (\n        SELECT original.*,\n            CASE WHEN original.is_group_summary <> 0 OR original.is_ongoing <> 0 THEN 1 ELSE 0 END AS is_excluded,\n            CASE WHEN original.is_group_summary = 0 AND original.is_ongoing = 0\n                AND original.analysis_status = 'COMPLETED'\n                AND original.content_version >= 1\n                AND original.analysis_content_version IS NOT NULL\n                AND original.analysis_content_version = original.content_version\n                AND (\n                    (original.analysis_decision_rule = 'SCORED'\n                        AND original.analysis_score BETWEEN 0 AND 100\n                        AND original.auto_importance IN ('IMPORTANT', 'NORMAL', 'REVIEW'))\n                    OR (original.analysis_decision_rule = 'AD_LABEL'\n                        AND original.analysis_score IS NULL AND original.auto_importance = 'NORMAL')\n                )\n                AND original.analysis_app_importance IN ('LOW', 'NORMAL', 'HIGH')\n                AND original.analysis_rules_revision IS NOT NULL AND original.analysis_rules_revision >= 0\n                AND original.analysis_algorithm_version IS NOT NULL AND length(trim(original.analysis_algorithm_version)) > 0\n                AND original.analysis_reason_json IS NOT NULL AND length(trim(original.analysis_reason_json)) > 0\n                AND original.analysis_error_code IS NULL\n            THEN 1 ELSE 0 END AS has_valid_auto_analysis\n        FROM notification_records AS original\n    ) AS checked"
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '723ddb2acde6597693785d91935dcebc')"
+    ]
+  }
+}

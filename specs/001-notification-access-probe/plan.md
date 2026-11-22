@@ -42,7 +42,7 @@
 | InsightNotificationListener의 연결·단절·종료 콜백 | 패턴 참고 | debug 연결 상태만 갱신. 기존 Application/저장소 캐스팅 제거 |
 | MainActivity의 onResume 권한 확인 | 수정 적용 | 검증 화면 진입·전경 복귀 시 포트 재조회. 복원된 과거 권한 값에 의존하지 않음 |
 | MainActivity의 설정 열기·fallback | 수정 적용 | applicationContext에 맞는 NEW_TASK, 두 단계 실패를 안전한 오류로 반환 |
-| 기존 Manifest의 리스너 선언 | 수정 적용 | debug manifest에만 등록, 동일 ComponentName·BIND_NOTIFICATION_LISTENER_SERVICE 확인 |
+| 기존 Manifest의 리스너 선언 | 수정 적용 | main의 제품 서비스 ComponentName·BIND_NOTIFICATION_LISTENER_SERVICE 확인. 별도 debug 검증 서비스는 등록하지 않음 |
 | InMemoryNotificationEventRepository·InsightApplication | 이식하지 않음 | 연결 변경 시 기록 초기화와 이벤트 목록은 현재 기록 정책과 다름. 연결 상태만 별도 소유 |
 | 기존 HomeScreen·HomeViewModel·문자열 전체 | 이식하지 않음 | 기존 샘플은 유지하고 debug 확인 화면을 추가 |
 | 게시·제거 콜백과 RemovalReason 매핑 | 후속 검토 | 현재 단위에서는 payload 무시. 이후 rawReason·허가·접수 순서는 현재 계약 적용 |
@@ -63,7 +63,7 @@ tasks.md는 이번 단위의 작업 정의·의존성·완료 기준이다. 개�
 
 - app/src/debug/java/com/team8/notificationinsight/probe/AndroidNotificationAccessPort.kt
 - app/src/debug/java/com/team8/notificationinsight/probe/ProbeConnectionState.kt
-- app/src/debug/java/com/team8/notificationinsight/probe/ProbeNotificationListener.kt
+- app/src/main/java/com/team8/notificationinsight/platform/access/NotificationInsightListener.kt
 - app/src/debug/java/com/team8/notificationinsight/probe/NotificationAccessProbeViewModel.kt
 - app/src/debug/java/com/team8/notificationinsight/probe/NotificationAccessProbeScreen.kt
 - app/src/debug/AndroidManifest.xml

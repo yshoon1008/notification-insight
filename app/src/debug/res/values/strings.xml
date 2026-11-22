@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="probe_service_name">NotificationInsight 연결 확인 · 개발용</string>
     <string name="probe_entry">알림 권한·연결 확인</string>
     <string name="probe_title">알림 접근·연결 확인</string>
     <string name="probe_description">개발용 연결 확인 화면입니다. 권한과 리스너 연결 상태를 각각 확인합니다.</string>

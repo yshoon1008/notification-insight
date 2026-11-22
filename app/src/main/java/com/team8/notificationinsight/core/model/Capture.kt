@@ -16,7 +16,8 @@ data class PostedObservation(
     val isGroupSummary: Boolean,
     val isOngoing: Boolean,
     val observedAt: EpochMillis,
-    val monotonicMillis: DurationMillis? = null,
+    val monotonicMillis: MonotonicMillis? = null,
+    val category: String? = null,
 ) {
     override fun toString(): String = "PostedObservation(REDACTED)"
 }
@@ -25,8 +26,10 @@ data class RemovedObservation(
     val packageName: String,
     val rawReason: Int,
     val observedAt: EpochMillis,
-    val monotonicMillis: DurationMillis? = null,
-)
+    val monotonicMillis: MonotonicMillis? = null,
+) {
+    override fun toString(): String = "RemovedObservation(REDACTED)"
+}
 enum class CaptureIgnoreReason { STOPPED, UNSELECTED, STALE_PERMIT, SUPPRESSED, NO_ACTIVE_RECORD, DUPLICATE_REMOVAL }
 sealed interface CaptureReceipt {
     data class Accepted(val sequence: Long) : CaptureReceipt

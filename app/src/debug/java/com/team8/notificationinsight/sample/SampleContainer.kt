@@ -5,12 +5,13 @@ import com.team8.notificationinsight.core.contract.*
 import com.team8.notificationinsight.core.model.*
 import kotlinx.coroutines.flow.*
 
-/** The only injected implementation in debug. No listener, Room DB, or Firebase adapter exists. */
+/** Debug injects synthetic UI data; authenticated collection and persistence are not wired here. */
 class SampleContainer : AppContainer {
     val scenario = MutableStateFlow(SampleScenario.CONTENT)
     override val calendar = FakeCalendarRefreshSource()
     override val notifications = FakeNotificationRepository(scenario, calendar)
     override val rules = FakeRuleRepository(scenario)
+    override val scoringSettings = FakeScoringSettingsRepository(scenario)
     override val summaries = FakeSummaryRepository(scenario, calendar)
     override val sessionController: SessionController = object : SessionController {
         override val state: StateFlow<SessionState> = MutableStateFlow(SessionState.SignedOut)

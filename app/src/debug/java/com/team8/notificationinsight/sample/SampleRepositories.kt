@@ -40,6 +40,12 @@ private fun scope(context: UserContext, query: RecordQuery, calendar: CalendarCo
 private fun readAt(calendar: CalendarContext): EpochMillis =
     LocalDate.parse(calendar.referenceDate).atTime(9, 1).atZone(ZoneId.of(calendar.zoneId)).toInstant().toEpochMilli()
 
+private fun atReadAt(record: NotificationRecord, at: EpochMillis) = record.copy(processing = record.processing.copy(asOf = at))
+
+private fun processingCounts(records: List<NotificationRecord>) = ProcessingCounts(
+    ProcessingKind.entries.associateWith { kind -> records.count { it.processing.kind == kind }.toLong() },
+)
+
 private fun select(records: List<NotificationRecord>, s: ResolvedScope): List<NotificationRecord> =
     records.filter { record ->
         val c = record.content
@@ -80,15 +86,24 @@ class FakeNotificationRepository(
         combine(scenario, calendar.observe()) { mode, date ->
             sampleState(mode, context) { empty ->
                 val resolved = scope(context, query, date)
-                RecordListSnapshot(resolved, select(if (empty) emptyList() else SampleData.records, resolved), readAt(date))
+                val at = readAt(date)
+                RecordListSnapshot(resolved, select(if (empty) emptyList() else SampleData.records, resolved).map { atReadAt(it, at) }, at)
             }
         }
     override fun observeRecord(context: UserContext, recordId: String): Flow<LoadState<NotificationRecord?>> =
-        scenario.map { mode -> sampleState(mode, context) { empty -> if (empty) null else SampleData.records.find { it.ref.recordId == recordId } } }
+        combine(scenario, calendar.observe()) { mode, date ->
+            sampleState(mode, context) { empty -> if (empty) null else SampleData.records.find { it.ref.recordId == recordId }?.let { atReadAt(it, readAt(date)) } }
+        }
     override fun setUserImportance(context: UserContext, recordId: String, importance: UserImportance?): CommandTicket<Unit> = unconnected()
     override fun deleteRecord(context: UserContext, recordId: String): CommandTicket<DeleteReceipt> = unconnected()
     override fun deleteAll(context: UserContext): CommandTicket<DeleteReceipt> = unconnected()
     override fun retryAnalysis(context: UserContext, recordId: String): CommandTicket<AnalysisAttemptRef> = unconnected()
+}
+
+class FakeScoringSettingsRepository(private val scenario: StateFlow<SampleScenario>) : ScoringSettingsRepository {
+    override fun observeScoring(context: UserContext): Flow<LoadState<ScoringSettings>> =
+        scenario.map { mode -> sampleState(mode, context) { ScoringSettings.DEFAULT } }
+    override fun setScoring(context: UserContext, settings: ScoringSettings): CommandTicket<ScoringSettings> = unconnected()
 }
 
 class FakeRuleRepository(private val scenario: StateFlow<SampleScenario>) : RuleRepository {
@@ -116,7 +131,7 @@ class FakeSummaryRepository(
     override fun observeHome(context: UserContext, queryId: String): Flow<LoadState<HomeSnapshot>> =
         combine(scenario, calendar.observe()) { mode, date ->
             sampleState(mode, context) { empty ->
-                val all = if (empty) emptyList() else SampleData.records
+                val all = if (empty) emptyList() else SampleData.records.map { atReadAt(it, readAt(date)) }
                 val todayScope = scope(context, RecordQuery(queryId, PeriodFilter.TODAY), date)
                 HomeSnapshot(context.contextId, queryId, todayScope, values(select(all, todayScope)),
                     OverallHomeSummary(all.count { it.finalImportance == AutoImportance.IMPORTANT }.toLong(),
@@ -135,17 +150,22 @@ class FakeSummaryRepository(
                     StatisticsPeriod.LAST_30_DAYS -> PeriodFilter.LAST_30_DAYS
                 }
                 val resolved = scope(context, RecordQuery(queryId, p), date)
-                val records = select(if (empty) emptyList() else SampleData.records, resolved)
+                val records = select(if (empty) emptyList() else SampleData.records, resolved).map { atReadAt(it, readAt(date)) }
                 val basic = records.filter { it.content.isBasic }
                 fun reactions(r: ReactionState) = basic.count { it.reactionState == r }.toLong()
                 val c = reactions(ReactionState.CLICK)
                 StatisticsSnapshot(resolved, values(records),
                     basic.groupBy { it.content.packageName }.map { (pkg, rows) ->
-                        AppStat(pkg, rows.first().content.appLabel, rows.size.toLong(), rows.count { it.finalImportance == AutoImportance.IMPORTANT }.toLong())
+                        AppStat(pkg, rows.first().content.appLabel, rows.size.toLong(), rows.count { it.finalImportance == AutoImportance.IMPORTANT }.toLong(), processingCounts(rows))
                     },
                     ReactionCounts(c, reactions(ReactionState.DISMISSED), reactions(ReactionState.OTHER),
                         reactions(ReactionState.UNOBSERVED), if (basic.isEmpty()) null else 100.0 * c / basic.size),
-                    timing = null, readAt(date))
+                    timing = null, readAt = readAt(date), processingCounts = processingCounts(basic),
+                    timingByKind = null,
+                    longRemaining = basic.filter { it.processing.kind == ProcessingKind.LONG_REMAINING }
+                        .sortedWith(compareByDescending<NotificationRecord> { it.processing.elapsedMillis }
+                            .thenBy { it.content.firstObservedAt }.thenBy { it.ref.recordId })
+                        .take(5))
             }
         }
 }

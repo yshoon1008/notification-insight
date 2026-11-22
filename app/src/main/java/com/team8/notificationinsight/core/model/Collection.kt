@@ -3,7 +3,7 @@ package com.team8.notificationinsight.core.model
 enum class InitializationState { PENDING, READY, FAILED }
 enum class ControlWriteKind { INITIALIZE, START, STOP }
 enum class CollectionPrimaryState {
-    AUTH_REQUIRED, CHECKING, PREPARATION_FAILED, PERMISSION_REQUIRED,
+    AUTH_REQUIRED, CHECKING, PREPARATION_FAILED, ENVIRONMENT_UNAVAILABLE, PERMISSION_REQUIRED,
     APPS_REQUIRED, STOPPED, STORAGE_BLOCKED, WAITING_CONNECTION, COLLECTING,
 }
 data class CollectionSettings(
@@ -12,9 +12,12 @@ data class CollectionSettings(
     val controlRevision: Long,
 )
 data class StorageBlock(val blockId: String, val error: AppError)
-data class ControlWriteFailure(val failedRequestId: String, val kind: ControlWriteKind, val error: AppError)
+data class ControlWriteFailure(
+    val failedRequestId: String, val kind: ControlWriteKind, val error: AppError,
+    val restartMayResume: Boolean = false,
+)
 
-/** New process/context defaults never hydrate effectiveDesired from stored ON. */
+/** Starts gated; stored ON alone cannot authorize collection without validated control or process restoration. */
 data class CollectionSnapshot(
     val context: UserContext? = null,
     val initialization: InitializationState = InitializationState.PENDING,
@@ -25,6 +28,7 @@ data class CollectionSnapshot(
     val storageBlock: StorageBlock? = null,
     val controlWriteError: ControlWriteFailure? = null,
     val activeSessionId: String? = null,
+    val environmentError: AppError? = null,
 ) {
     val primaryState: CollectionPrimaryState get() {
         if (context == null) return CollectionPrimaryState.AUTH_REQUIRED
@@ -32,6 +36,7 @@ data class CollectionSnapshot(
             return CollectionPrimaryState.CHECKING
         if (initialization == InitializationState.FAILED || settings is LoadState.Error)
             return CollectionPrimaryState.PREPARATION_FAILED
+        if (environmentError != null) return CollectionPrimaryState.ENVIRONMENT_UNAVAILABLE
         if (!permissionGranted) return CollectionPrimaryState.PERMISSION_REQUIRED
         val loaded = (settings as? LoadState.Content)?.value
             ?: return CollectionPrimaryState.PREPARATION_FAILED

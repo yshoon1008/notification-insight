@@ -63,8 +63,9 @@ class ContractBoundaryTest {
     @Test fun staleAutomaticResultsCannotOverrideManualImportance() {
         val content = NotificationContent("sample", null, "fixture", null, 1, 1, 2, false, false)
         val old = AutomaticAnalysis(70, AutoImportance.IMPORTANT, 1, 1, 1, "1.0", AppImportance.NORMAL,
-            AnalysisReasons(1, 30, 0, 40, 0, emptyList(), emptySet()))
-        val record = NotificationRecord(RecordRef("a", "r"), content, AnalysisProgress(AnalysisStatus.COMPLETED, 2), old, null, null)
+            AnalysisReasons(2, 30, ScoringSettings.DEFAULT, 0, 40, 0, null, 0, emptyList(), emptySet()))
+        val record = NotificationRecord(RecordRef("a", "r"), content, AnalysisProgress(AnalysisStatus.COMPLETED, 2), old, null, null,
+            ProcessingObservation(ProcessingKind.UNOBSERVED_UNKNOWN, null, 1))
         assertNull(record.validAutomaticAnalysis)
         assertNull(record.finalImportance)
         assertEquals(AutoImportance.NORMAL, record.copy(userImportance = UserImportance.NORMAL).finalImportance)

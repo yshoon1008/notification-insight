@@ -24,7 +24,13 @@ data class ResolvedScope(
 )
 data class RecordListSnapshot(val scope: ResolvedScope, val records: List<NotificationRecord>, val readAt: EpochMillis)
 data class DeleteReceipt(val deletedCount: Long)
-data class AppStat(val packageName: String, val label: String?, val basicCount: Long, val importantCount: Long)
+data class AppStat(
+    val packageName: String,
+    val label: String?,
+    val basicCount: Long,
+    val importantCount: Long,
+    val processingCounts: ProcessingCounts,
+)
 data class ValueCounts(val t: Long, val x: Long, val n: Long, val i: Long, val g: Long, val r: Long, val u: Long, val a: Long)
 data class ReactionCounts(val c: Long, val d: Long, val o: Long, val m: Long, val observedClickPercent: Double?)
 data class TimingSummary(val validSampleCount: Long, val excludedCount: Long, val meanMillis: DurationMillis?)
@@ -35,6 +41,9 @@ data class StatisticsSnapshot(
     val reactionCounts: ReactionCounts,
     val timing: TimingSummary?,
     val readAt: EpochMillis,
+    val processingCounts: ProcessingCounts,
+    val timingByKind: Map<ProcessingKind, TimingSummary>?,
+    val longRemaining: List<NotificationRecord>,
 )
 data class OverallHomeSummary(
     val importantCount: Long,

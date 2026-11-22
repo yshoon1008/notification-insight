@@ -34,6 +34,18 @@ import com.team8.notificationinsight.sample.SampleBrowserViewModel
 
 @Composable
 fun AppEntry() {
+    var showSamples by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = showSamples) { showSamples = false }
+    if (showSamples) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            TextButton(onClick = { showSamples = false }) { Text("실제 수집 화면으로") }
+            Box(Modifier.weight(1f)) { SampleAppEntry() }
+        }
+    } else CollectionAppEntry(onSamples = { showSamples = true })
+}
+
+@Composable
+private fun SampleAppEntry() {
     val model: SampleBrowserViewModel = viewModel()
     val home by model.home.collectAsStateWithLifecycle()
     val records by model.records.collectAsStateWithLifecycle()

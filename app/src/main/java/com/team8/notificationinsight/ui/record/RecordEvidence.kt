@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.team8.notificationinsight.core.model.*
+import com.team8.notificationinsight.ui.format.processingSummary
 
 @Composable
 internal fun AutomaticJudgment(record: NotificationRecord) {
@@ -51,18 +52,7 @@ internal fun ProcessingRecord(record: NotificationRecord) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("처리 기록", style = MaterialTheme.typography.titleMedium)
-            Text(when (record.processing.kind) {
-                ProcessingKind.CLICK_IMMEDIATE -> "바로 누름"
-                ProcessingKind.CLICK_LATER -> "나중에 누름"
-                ProcessingKind.CLICK_TIME_UNKNOWN -> "누름 · 시간 모름"
-                ProcessingKind.DISMISS_IMMEDIATE -> "바로 지움"
-                ProcessingKind.DISMISS_LATER -> "나중에 지움"
-                ProcessingKind.DISMISS_TIME_UNKNOWN -> "지움 · 시간 모름"
-                ProcessingKind.OTHER_REMOVED -> "앱·시스템 등의 기타 제거"
-                ProcessingKind.PENDING -> "처리 전으로 확인됨"
-                ProcessingKind.LONG_REMAINING -> "오래 남아 있음으로 확인됨"
-                ProcessingKind.UNOBSERVED_UNKNOWN -> "현재 상태를 확인할 수 없음"
-            })
+            Text(processingSummary(record.processing.kind, record.removal))
             record.processing.elapsedMillis?.let { Text("최초 관측부터의 경과: ${duration(it)}") }
             Text("시스템에서 관측한 반응이며 실제 내용 열람을 확정하지 않습니다.", style = MaterialTheme.typography.bodySmall)
         }

@@ -1,6 +1,7 @@
 package com.team8.notificationinsight.data.summary
 
 import com.team8.notificationinsight.core.model.*
+import com.team8.notificationinsight.data.records.withActiveEvidence
 import org.junit.Assert.*
 import org.junit.Test
 

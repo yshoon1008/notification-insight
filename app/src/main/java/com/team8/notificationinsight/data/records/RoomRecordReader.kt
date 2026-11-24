@@ -19,6 +19,7 @@ internal class RoomRecordReader(
     private val contextChanges: Flow<UserContext?>,
     private val now: () -> Long = System::currentTimeMillis,
     private val mapper: NotificationRecordMapper = NotificationRecordMapper(),
+    private val liveProcessing: LiveRecordProcessing? = null,
 ) : RecordReadRepository {
     private data class Read<T>(val generation: Long, val state: LoadState<T>)
 
@@ -26,20 +27,28 @@ internal class RoomRecordReader(
         observe(context, query.queryId.isNotBlank() && (query.packageName == null || query.packageName.isNotBlank())) { generation ->
             calendar.observe().map { generation.incrementAndGet() to resolveRecordScope(context, query, it) }
                 .flatMapLatest { (stamp, scope) ->
-                    read(stamp, records.observeScope(scope).map { rows ->
+                    val rows = combine(records.observeScope(scope), observationChanges(context)) { rows, _ -> rows }
+                    read(stamp, rows.mapLatest { rows ->
                         val readAt = now()
-                        RecordListSnapshot(scope, rows.map { mapper.map(it, context.ownerUid, readAt) }, readAt)
+                        val mapped = rows.map { mapper.map(it, context.ownerUid, readAt) }
+                        val resolved = liveProcessing?.resolve(context, mapped, readAt)
+                        RecordListSnapshot(scope, resolved?.records ?: mapped, resolved?.readAt ?: readAt)
                     })
                 }
         }
 
     override fun observeRecord(context: UserContext, recordId: String): Flow<LoadState<NotificationRecord?>> =
         observe(context, recordId.isNotBlank()) { generation ->
-            read(generation.get(), records.observeById(context.ownerUid, recordId).map { row ->
+            val row = combine(records.observeById(context.ownerUid, recordId), observationChanges(context)) { row, _ -> row }
+            read(generation.get(), row.mapLatest { row ->
                 val readAt = now()
-                row?.let { mapper.map(it, context.ownerUid, readAt) }
+                val record = row?.let { mapper.map(it, context.ownerUid, readAt) } ?: return@mapLatest null
+                liveProcessing?.resolve(context, listOf(record), readAt)?.records?.single() ?: record
             })
         }
+
+    private fun observationChanges(context: UserContext): Flow<Unit> =
+        liveProcessing?.observeChanges(context) ?: flowOf(Unit)
 
     private fun <T> observe(context: UserContext, validInput: Boolean,
         content: (AtomicLong) -> Flow<Read<T>>): Flow<LoadState<T>> = flow {

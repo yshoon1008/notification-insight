@@ -17,12 +17,13 @@ internal class RoomSummaryRepository(
     private val calendar: CalendarRefreshSource,
     private val current: () -> UserContext?,
     private val contexts: Flow<UserContext?>,
-    private val live: LiveObservationSource,
-    private val activeKeys: ActiveNotificationPort,
+    live: LiveObservationSource,
+    activeKeys: ActiveNotificationPort,
     private val now: () -> Long = System::currentTimeMillis,
-    private val ticks: () -> Flow<Unit> = { flow { while (true) { emit(Unit); delay(60_000) } } },
+    ticks: () -> Flow<Unit> = ::liveProcessingTicks,
 ) : SummaryRepository {
     private val mapper = NotificationRecordMapper()
+    private val liveProcessing = LiveRecordProcessing(live, activeKeys, ticks)
 
     override fun observeHome(context: UserContext, queryId: String): Flow<LoadState<HomeSnapshot>> =
         observe(context, queryId, { combine(calendar.observe(), dao.observeChanges(context.ownerUid)) { day, _ -> day } }) { day ->
@@ -38,7 +39,7 @@ internal class RoomSummaryRepository(
 
     override fun observeStatistics(context: UserContext, period: StatisticsPeriod, queryId: String): Flow<LoadState<StatisticsSnapshot>> =
         observe(context, queryId, {
-            combine(calendar.observe(), dao.observeChanges(context.ownerUid), live.observe(context), ticks()) { day, _, _, _ -> day }
+            combine(calendar.observe(), dao.observeChanges(context.ownerUid), liveProcessing.observeChanges(context)) { day, _, _ -> day }
         }) { day ->
             val scope = resolveRecordScope(context, RecordQuery(queryId, PeriodFilter.valueOf(period.name), TypeScope.BASIC), day)
             val rows = dao.read(context.ownerUid)
@@ -47,17 +48,8 @@ internal class RoomSummaryRepository(
                 (scope.startInclusive == null || projection.record.firstObservedAt >= scope.startInclusive) &&
                     (scope.endExclusive == null || projection.record.firstObservedAt < scope.endExclusive)
             }.map { mapper.map(it, context.ownerUid, readAt) }
-            val state = (live.readCurrent(context) as? CommandResult.Applied)?.value
-            val basicIds = records.filter { it.content.isBasic && it.removal == null }.map { it.ref }.toSet()
-            val keys = state?.activeRecords.orEmpty().filter { it.ref in basicIds }.map { it.systemKey }.toSet()
-            val active = if (state?.token?.activeSessionId == null || keys.isEmpty()) null else {
-                val request = ActiveKeysRequest(context, state.token, keys)
-                val result = (activeKeys.queryActiveKeys(request) as? CommandResult.Applied)?.value
-                val latest = (live.readCurrent(context) as? CommandResult.Applied)?.value
-                result?.takeIf { latest?.token == state.token && it.token == state.token }
-            }
-            val asOf = active?.checkedAt ?: readAt
-            statistics(scope, records.map { withActiveEvidence(it.copy(processing = it.processing.copy(asOf = asOf)), state, active) }, asOf)
+            val resolved = liveProcessing.resolve(context, records, readAt)
+            statistics(scope, resolved.records, resolved.readAt)
         }
 
     private fun <T> observe(context: UserContext, queryId: String, triggers: () -> Flow<CalendarContext>,

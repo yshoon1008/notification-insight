@@ -1,6 +1,8 @@
 package com.team8.notificationinsight.ui.collection
 
+import android.service.notification.NotificationListenerService.REASON_GROUP_SUMMARY_CANCELED
 import com.team8.notificationinsight.core.model.*
+import com.team8.notificationinsight.ui.format.processingSummary
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -41,6 +43,13 @@ class RecordsPresentationTest {
         assertEquals("못 봄 · 현재 상태 모름", processingSummary(ProcessingKind.UNOBSERVED_UNKNOWN))
         assertEquals("처리 전", processingSummary(ProcessingKind.PENDING))
         assertEquals("오래 남아 있음", processingSummary(ProcessingKind.LONG_REMAINING))
-        assertEquals(ProcessingKind.entries.size, ProcessingKind.entries.map(::processingSummary).toSet().size)
+        assertEquals(ProcessingKind.entries.size, ProcessingKind.entries.map { processingSummary(it) }.toSet().size)
+    }
+
+    @Test fun groupRemovalShowsItsEvidenceWithoutCountingAsUserDismissal() {
+        val removal = RemovalObservation(REASON_GROUP_SUMMARY_CANCELED, 100, 50)
+        assertEquals(ReactionState.OTHER, removal.reactionState)
+        assertEquals("묶음과 함께 제거됨", processingSummary(ProcessingKind.OTHER_REMOVED, removal))
+        assertEquals("기타 제거", processingSummary(ProcessingKind.OTHER_REMOVED))
     }
 }

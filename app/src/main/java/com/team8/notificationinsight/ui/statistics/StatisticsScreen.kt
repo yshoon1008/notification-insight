@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import com.team8.notificationinsight.core.model.*
 import com.team8.notificationinsight.ui.component.NotificationItem
 import com.team8.notificationinsight.ui.format.formatObservedTime
+import com.team8.notificationinsight.ui.format.processingSummary
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -87,14 +88,8 @@ private fun ProcessingDistribution(counts: ProcessingCounts, denominator: Long) 
             if (counts[kind] > 0) Box(Modifier.weight((counts[kind].toDouble() / denominator).toFloat()).fillMaxHeight().background(color))
         }
     }
-    ProcessingKind.entries.forEach { kind -> Text("${processingLabel(kind)} ${counts[kind]}건 · ${percent(counts[kind], denominator)}", style = MaterialTheme.typography.bodySmall) }
+    ProcessingKind.entries.forEach { kind -> Text("${processingSummary(kind)} ${counts[kind]}건 · ${percent(counts[kind], denominator)}", style = MaterialTheme.typography.bodySmall) }
 }
 
 private fun percent(count: Long, total: Long) = if (total == 0L) "0%" else String.format(Locale.getDefault(), "%.1f%%", count.toDouble() * 100 / total)
 private fun periodLabel(period: StatisticsPeriod) = when (period) { StatisticsPeriod.TODAY -> "오늘"; StatisticsPeriod.LAST_7_DAYS -> "7일"; StatisticsPeriod.LAST_30_DAYS -> "30일" }
-private fun processingLabel(kind: ProcessingKind) = when (kind) {
-    ProcessingKind.CLICK_IMMEDIATE -> "바로 누름"; ProcessingKind.CLICK_LATER -> "나중에 누름"; ProcessingKind.CLICK_TIME_UNKNOWN -> "누름 · 시간 모름"
-    ProcessingKind.DISMISS_IMMEDIATE -> "바로 지움"; ProcessingKind.DISMISS_LATER -> "나중에 지움"; ProcessingKind.DISMISS_TIME_UNKNOWN -> "지움 · 시간 모름"
-    ProcessingKind.PENDING -> "처리 전"; ProcessingKind.LONG_REMAINING -> "오래 남아 있음"
-    ProcessingKind.UNOBSERVED_UNKNOWN -> "못 봄 · 현재 상태 모름"; ProcessingKind.OTHER_REMOVED -> "앱·시스템이 거둬감"
-}

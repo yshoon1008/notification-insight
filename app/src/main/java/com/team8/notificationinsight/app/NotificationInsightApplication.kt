@@ -10,6 +10,7 @@ import com.team8.notificationinsight.data.analysis.RoomAnalysisStore
 import com.team8.notificationinsight.data.rules.*
 import com.team8.notificationinsight.data.settings.*
 import com.team8.notificationinsight.data.records.RoomNotificationRepository
+import com.team8.notificationinsight.platform.access.AndroidActiveNotificationPort
 import com.team8.notificationinsight.platform.access.AndroidNotificationAccessPort
 import com.team8.notificationinsight.platform.access.NotificationInsightListener
 import com.team8.notificationinsight.platform.catalog.AndroidAppCatalogPort
@@ -33,7 +34,8 @@ internal class CollectionAppRuntime(app: Application) {
     private val component = ComponentName(app, NotificationInsightListener::class.java)
     init { root = AuthenticatedCollectionRoot.create(app, component, database, sessions, scope) }
     val collection get() = root.collection
-    private val reader = root.recordReader(database, calendar)
+    private val activeKeys = AndroidActiveNotificationPort(root.collection)
+    private val reader = root.recordReader(database, calendar, activeKeys)
     val access = AndroidNotificationAccessPort(app, component)
     val apps = AndroidAppCatalogPort(app)
     private val ruleCommands = RuleCommands(root.commands, root::readyContext, root.readyContexts())
@@ -48,5 +50,5 @@ internal class CollectionAppRuntime(app: Application) {
     val summaries = com.team8.notificationinsight.data.summary.RoomSummaryRepository(database.summaryReadDao(), calendar,
         { (sessions.state.value as? com.team8.notificationinsight.core.model.SessionState.Active)?.context },
         sessions.state.map { (it as? com.team8.notificationinsight.core.model.SessionState.Active)?.context },
-        root.collection, com.team8.notificationinsight.platform.access.AndroidActiveNotificationPort(root.collection))
+        root.collection, activeKeys)
 }

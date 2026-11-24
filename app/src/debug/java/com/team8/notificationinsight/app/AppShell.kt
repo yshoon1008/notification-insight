@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.team8.notificationinsight.app.navigation.AppRoute
 import com.team8.notificationinsight.core.model.*
+import com.team8.notificationinsight.ui.format.processingSummary
 
 /** Debug-only screen browser backed by synthetic sample data. */
 @Composable
@@ -96,9 +97,9 @@ fun AppShell(
                     Text("${value.scope.calendar.referenceDate} · 오늘 기준")
                     Text("전체 T=${v.t} · 제외 X=${v.x} · 기본 N=${v.n}")
                     Text("기본 중요 ${v.i} · 일반 ${v.g} · 확인 필요 ${v.r} · 미분류 ${v.u}")
-                    Text("누름 ${r.c} · 지움 ${r.d} · 앱이 거둬감 ${r.o} · 제거 미관측 ${r.m}")
+                    Text("누름 ${r.c} · 지움 ${r.d} · 기타 제거 ${r.o} · 제거 미관측 ${r.m}")
                     ProcessingKind.entries.forEach { kind ->
-                        Text("${kind.displayLabel()}: ${value.processingCounts[kind]}건")
+                        Text("${processingSummary(kind)}: ${value.processingCounts[kind]}건")
                     }
                     value.appStats.forEach { Text("${it.label ?: it.packageName}: 기본 ${it.basicCount} / 중요 ${it.importantCount}") }
                     OutlinedButton(onClick = onNextDate) { Text("다음 날짜 예시") }
@@ -119,7 +120,7 @@ fun AppShell(
                             }
                         }
                         Text("반응: ${record.reactionState}")
-                        Text("처리 방식: ${record.processing.kind.displayLabel()}")
+                        Text("처리 방식: ${processingSummary(record.processing.kind, record.removal)}")
                         Text("수동 판정·삭제·재분석 연결은 후속 작업입니다.")
                     }
                 }
@@ -148,19 +149,6 @@ fun AppShell(
             }
         }
     }
-}
-
-private fun ProcessingKind.displayLabel(): String = when (this) {
-    ProcessingKind.CLICK_IMMEDIATE -> "바로 누름"
-    ProcessingKind.CLICK_LATER -> "나중에 누름"
-    ProcessingKind.CLICK_TIME_UNKNOWN -> "누름 · 시간 모름"
-    ProcessingKind.DISMISS_IMMEDIATE -> "바로 지움"
-    ProcessingKind.DISMISS_LATER -> "나중에 지움"
-    ProcessingKind.DISMISS_TIME_UNKNOWN -> "지움 · 시간 모름"
-    ProcessingKind.PENDING -> "처리 전"
-    ProcessingKind.LONG_REMAINING -> "오래 남아 있음"
-    ProcessingKind.UNOBSERVED_UNKNOWN -> "못 봄"
-    ProcessingKind.OTHER_REMOVED -> "앱이 거둬감"
 }
 
 @Composable

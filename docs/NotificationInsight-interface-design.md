@@ -695,7 +695,7 @@ interface NotificationRepository {
 }
 ```
 
-기록 읽기는 RoomRecordReader.observeRecords/observeRecord에 위임한다. AuthenticatedCollectionRoot.recordReader에는 같은 앱 DB와 공통 CalendarRefreshSource를 제공한다. 전체 NotificationRepository를 구성할 때 삭제는 기존 Coordinator, 다른 쓰기는 해당 실제 구현과 결합하며 읽기만 준비됐다는 이유로 미구현 쓰기/분석을 성공 처리하지 않는다.
+기록 읽기는 RoomRecordReader.observeRecords/observeRecord에 위임한다. AuthenticatedCollectionRoot.recordReader에는 같은 앱 DB, 공통 CalendarRefreshSource, 리포트와 같은 ActiveNotificationPort를 제공한다. 전체 NotificationRepository를 구성할 때 삭제는 기존 Coordinator, 다른 쓰기는 해당 실제 구현과 결합하며 읽기만 준비됐다는 이유로 미구현 쓰기/분석을 성공 처리하지 않는다.
 
 조회는 현재 인증 문맥을 요청 전·결과 공개 전에 확인한다. 과거 문맥은 STALE_CONTEXT이고 다른 UID의 목록/상세로 바꾸지 않는다. 같은 UID의 다른 contextId도 별개다. Room 관측은 UID 조건을 항상 포함하며 목록은 firstObservedAt 내림차순·recordId 오름차순이다. 기간 경계·유형·앱·최종 판정·리터럴 검색은 같은 SELECT에 적용한다. 미분류는 기본 유형의 최종 판정 NULL이며 제외 유형은 전체 기록에서 확인한다. 검색의 !·%·_는 이스케이프하고 앱 표시명·제목·본문의 영문 대소문자를 무시한 포함 여부를 확인한다.
 
@@ -920,7 +920,7 @@ HomeSnapshot의 오늘·전체 기간 수치는 같은 DB 읽기 기준으로 �
 
 RoomSummaryRepository는 SummaryReadDao에서 UID별 projection 행과 키워드 수를 같은 읽기 트랜잭션으로 가져온다. 트랜잭션 밖에서 현재 기간을 적용하고 공통 근거를 검증·변환한 뒤 같은 행 집합에서 가치·앱별·반응·처리 방식 수치를 계산한다. notification_records와 keyword_rules의 관측 변경은 행 ID가 그대로여도 재조회 계기로 사용한다. 오류는 빈 집계로 대체하지 않는다.
 
-현재 상태 분류에는 같은 CollectionCoordinator가 공개하는 LiveObservationSource와 AndroidActiveNotificationPort를 사용한다. 수집 구간·문맥·관측 revision이 일치하는 기존 연결 키만 조회하고, 조회 전후 토큰이 바뀌면 현재 활성 근거를 폐기한다. DB에 이미 저장한 제거 반응은 활성 키보다 우선한다. OS 확인 실패는 해당 미제거 기록의 현재 상태 모름으로 처리하며 다른 정상 집계를 실패로 바꾸지 않는다. 리포트 구독 중 1분 간격과 명시적 새로고침에서도 단조 경과 시간을 다시 확인한다. 평균 표시 선택 기능은 제공하지 않는다.
+기록 목록·상세·리포트의 현재 상태 분류는 공통 LiveRecordProcessing을 거쳐 같은 CollectionCoordinator와 AndroidActiveNotificationPort를 사용한다. 수집 구간·문맥·관측 revision이 일치하는 미제거 기본 알림의 기존 연결 키만 조회하고, 조회 전후 토큰이 바뀌면 현재 활성 근거를 폐기한다. DB에 이미 저장한 제거 반응은 활성 키보다 우선한다. OS 확인 실패는 해당 미제거 기록의 현재 상태 모름으로 처리하며 정상 조회를 실패로 바꾸지 않는다. 구독 중 관측 변경과 1분 간격에 단조 경과 시간을 다시 확인하며 리포트는 명시적 새로고침도 지원한다.
 
 홈·리포트 지표에서 연 기록 목록은 상대 기간·유형·판정·앱 조건과 상위 복귀 대상을 유지한다. 상세의 실제 진입 대상은 홈·기록·보관함·리포트를 구분하며, 리포트 → 목록 → 상세의 역순 복귀는 기존 리포트 기간·스크롤로 돌아온다. 직접 하단 탭 선택은 해당 탭의 기본 조건을 사용하고 상위 복귀 문맥을 해제한다. 인증 문맥 변경 시 이전 화면 상태를 재사용하지 않는다.
 

@@ -18,6 +18,7 @@ import com.team8.notificationinsight.R
 import com.team8.notificationinsight.core.model.*
 import com.team8.notificationinsight.ui.component.NotificationItem
 import com.team8.notificationinsight.ui.format.formatObservedTime
+import com.team8.notificationinsight.ui.format.processingSummary
 import com.team8.notificationinsight.ui.settings.SettingsLoadPlaceholder
 import com.team8.notificationinsight.ui.settings.SettingsPhase
 import com.team8.notificationinsight.ui.theme.AppTheme
@@ -85,7 +86,7 @@ fun CollectionRecordsScreen(
                             NotificationItem(record, formatObservedTime(record.content.firstObservedAt, zone, today),
                                 onClick = { onOpenRecord(record.ref.recordId) }, modifier = Modifier.clip(MaterialTheme.shapes.small),
                                 supportingText = listOfNotNull(if (record.userImportance != null) "직접 지정" else null,
-                                    analysis, processingSummary(record.processing.kind)).joinToString(" · "))
+                                    analysis, processingSummary(record.processing.kind, record.removal)).joinToString(" · "))
                         }
                     }
                 }

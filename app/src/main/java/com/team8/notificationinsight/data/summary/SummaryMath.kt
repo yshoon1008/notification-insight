@@ -18,18 +18,6 @@ internal fun valueCounts(records: List<NotificationRecord>): ValueCounts {
 internal fun processingCounts(records: List<NotificationRecord>) = ProcessingCounts(
     ProcessingKind.entries.associateWith { kind -> records.count { it.processing.kind == kind }.toLong() })
 
-/** Only the current segment + OS key + monotonic start can refine M. Stored C/D/O always win. */
-internal fun withActiveEvidence(record: NotificationRecord, state: CurrentObservationState?, active: ActiveNotificationSnapshot?): NotificationRecord {
-    if (record.removal != null || state == null || active == null || state.token != active.token ||
-        state.token.activeSessionId == null) return record
-    val link = state.activeRecords.singleOrNull { it.ref == record.ref && it.token == state.token } ?: return record
-    val start = link.firstObservedMonotonicMillis ?: return record
-    if (link.systemKey !in active.activeKeys || start < 0 || active.checkedAtMonotonic < start) return record
-    val elapsed = active.checkedAtMonotonic - start
-    return record.copy(processing = ProcessingObservation(
-        if (elapsed >= 1_800_000) ProcessingKind.LONG_REMAINING else ProcessingKind.PENDING, elapsed, active.checkedAt))
-}
-
 internal fun statistics(scope: ResolvedScope, records: List<NotificationRecord>, readAt: Long): StatisticsSnapshot {
     val basic = records.filter { it.content.isBasic }
     fun count(state: ReactionState) = basic.count { it.reactionState == state }.toLong()

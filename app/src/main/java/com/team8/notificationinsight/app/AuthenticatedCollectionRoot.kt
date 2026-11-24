@@ -3,6 +3,7 @@ package com.team8.notificationinsight.app
 import android.content.ComponentName
 import android.content.Context
 import com.team8.notificationinsight.core.contract.NotificationAccessPort
+import com.team8.notificationinsight.core.contract.ActiveNotificationPort
 import com.team8.notificationinsight.core.contract.SessionController
 import com.team8.notificationinsight.core.contract.CommandTicket
 import com.team8.notificationinsight.core.model.CollectionStopReceipt
@@ -11,6 +12,7 @@ import com.team8.notificationinsight.core.model.SessionState
 import com.team8.notificationinsight.core.model.UserContext
 import com.team8.notificationinsight.core.time.CalendarRefreshSource
 import com.team8.notificationinsight.data.records.RoomRecordReader
+import com.team8.notificationinsight.data.records.LiveRecordProcessing
 import com.team8.notificationinsight.data.collection.*
 import com.team8.notificationinsight.data.coordination.SerialCommandQueue
 import com.team8.notificationinsight.data.local.NotificationInsightDatabase
@@ -53,9 +55,11 @@ internal class AuthenticatedCollectionRoot(
         collection.stopForSignOut(context)
 
     /** Supply the same application DB as create(); the final Repository delegates its read side here. */
-    fun recordReader(database: NotificationInsightDatabase, calendar: CalendarRefreshSource): RoomRecordReader =
+    fun recordReader(database: NotificationInsightDatabase, calendar: CalendarRefreshSource,
+        activeKeys: ActiveNotificationPort): RoomRecordReader =
         RoomRecordReader(database.notificationProjectionDao(), calendar, ::authenticatedContext,
-            combine(sessions.state, collection.state) { _, _ -> authenticatedContext() }.distinctUntilChanged())
+            combine(sessions.state, collection.state) { _, _ -> authenticatedContext() }.distinctUntilChanged(),
+            liveProcessing = LiveRecordProcessing(collection, activeKeys))
 
     init {
         // One auth subscription; the coordinator owns initial environment verification.

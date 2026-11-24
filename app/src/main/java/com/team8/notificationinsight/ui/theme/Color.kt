@@ -56,7 +56,7 @@ data class AppColors(
     val neutralIconSoft: Color,
     val inkIcon: Color,
     val inkIconSoft: Color,
-    /** 처리 방식: 누름·지움·남아 있음은 진한 회색 단계, 앱이 거둬감·못 봄은 연회색. */
+    /** 처리 방식: 누름·지움·남아 있음은 진한 회색 단계, 기타 제거·못 봄은 연회색. */
     val processingClick: Color,
     val processingDismiss: Color,
     val processingRemaining: Color,

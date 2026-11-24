@@ -3,6 +3,7 @@ package com.team8.notificationinsight.data.records
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.team8.notificationinsight.core.contract.*
 import com.team8.notificationinsight.core.model.*
 import com.team8.notificationinsight.core.time.CalendarRefreshSource
 import com.team8.notificationinsight.data.local.entity.NotificationRecordEntity
@@ -123,6 +124,42 @@ class RoomRecordReaderTest {
                 fixture.database.notificationWriteDao().deleteRecords(a.ownerUid, "target")
                 assertNull((nextResult(details) as LoadState.Content).value)
                 assertTrue((nextResult(lists) as LoadState.Content).value.records.isEmpty())
+            }
+        }
+    }
+
+    @Test fun listAndDetailShareCurrentEvidenceAndRefreshOnCollectionStopWithoutDbWrite(): Unit = runBlocking {
+        seed(row("active"), row("past", -1))
+        val token = ObservationToken(a.contextId, "active-segment", 1)
+        val observations = MutableStateFlow(CurrentObservationState(token, listOf(
+            ActiveRecordObservation(RecordRef(a.ownerUid, "active"), "current-key", 100, token)
+        )))
+        val live = object : LiveObservationSource {
+            override fun observe(context: UserContext) = observations.map { LoadState.Content(it) }
+            override fun readCurrent(context: UserContext) = CommandResult.Applied(observations.value)
+        }
+        val port = object : ActiveNotificationPort {
+            override suspend fun queryActiveKeys(request: ActiveKeysRequest): CommandResult<ActiveNotificationSnapshot> {
+                assertEquals(a, request.context)
+                assertEquals(setOf("current-key"), request.keys)
+                return CommandResult.Applied(ActiveNotificationSnapshot(request.token, request.keys, base + 2_000, 1_100))
+            }
+        }
+        val reader = RoomRecordReader(fixture.database.notificationProjectionDao(), calendar, { auth.value }, auth,
+            now = { base + 1_000 }, liveProcessing = LiveRecordProcessing(live, port) { flowOf(Unit) })
+        watching(reader.observeRecords(a, RecordQuery("current"))) { lists ->
+            watching(reader.observeRecord(a, "active")) { details ->
+                val list = (nextResult(lists) as LoadState.Content).value
+                val active = list.records.first { it.ref.recordId == "active" }
+                assertEquals(ProcessingKind.PENDING, active.processing.kind)
+                assertEquals(list.readAt, active.processing.asOf)
+                assertEquals(ProcessingKind.UNOBSERVED_UNKNOWN, list.records.first { it.ref.recordId == "past" }.processing.kind)
+                assertEquals(active.processing, (nextResult(details) as LoadState.Content).value!!.processing)
+
+                observations.value = CurrentObservationState(token.copy(activeSessionId = null, observationRevision = 2), emptyList())
+                val stopped = (nextResult(lists) as LoadState.Content).value.records.first { it.ref.recordId == "active" }
+                assertEquals(ProcessingKind.UNOBSERVED_UNKNOWN, stopped.processing.kind)
+                assertEquals(stopped.processing, (nextResult(details) as LoadState.Content).value!!.processing)
             }
         }
     }

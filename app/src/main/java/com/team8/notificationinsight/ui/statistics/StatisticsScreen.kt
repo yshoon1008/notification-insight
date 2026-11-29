@@ -19,6 +19,7 @@ import com.team8.notificationinsight.core.model.*
 import com.team8.notificationinsight.ui.component.NotificationItem
 import com.team8.notificationinsight.ui.format.formatObservedTime
 import com.team8.notificationinsight.ui.format.processingSummary
+import com.team8.notificationinsight.ui.record.durationText
 import com.team8.notificationinsight.ui.record.processingLine
 import com.team8.notificationinsight.ui.theme.AppTheme
 import java.time.LocalDate
@@ -84,6 +85,11 @@ fun StatisticsScreen(
         Section("처리 방식") {
             ProcessingList(content.processingCounts, counts.n)
             Text("바로 = 3분 이내, 오래 = 30분 이상", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+            listOf(ProcessingFamily.CLICK, ProcessingFamily.DISMISS).forEach { family ->
+                familyTiming(content.timingByKind, family)?.let { timing ->
+                    Text(timingLine(family, timing, ::durationText), style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                }
+            }
             Text("처리 전·오래 남아 있음은 마지막 집계 시각 기준이에요.", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
         }
         Section("앱별") {

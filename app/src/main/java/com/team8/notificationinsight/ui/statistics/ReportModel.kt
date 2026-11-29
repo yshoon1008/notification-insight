@@ -74,6 +74,27 @@ fun reportProcessingLabel(kind: ProcessingKind): String = when (kind) {
     ProcessingKind.UNOBSERVED_UNKNOWN -> "못 봄"
 }
 
+/**
+ * OPT-01: 누름·지움 계열의 평균 경과 시간. 바로·나중에 둘을 합친 가중 평균이고, "시간 모름"은 표본에서 빼고 따로 센다.
+ * 집계가 없으면(timingByKind == null) null을 돌려 화면에서 줄 자체를 숨긴다.
+ */
+fun familyTiming(timingByKind: Map<ProcessingKind, TimingSummary>?, family: ProcessingFamily): TimingSummary? {
+    if (timingByKind == null) return null
+    val parts = ProcessingKind.entries.filter { it.family() == family }.mapNotNull { timingByKind[it] }
+    val samples = parts.sumOf { it.validSampleCount }
+    val excluded = parts.sumOf { it.excludedCount }
+    val weighted = parts.sumOf { (it.meanMillis ?: 0L) * it.validSampleCount }
+    return TimingSummary(samples, excluded, if (samples == 0L) null else weighted / samples)
+}
+
+/** 명세 10.3·10.5: "누르기까지 걸린 시간 평균 12초 · 표본 1 · 시간 모름 1". 표본이 없으면 "관측 없음". */
+fun timingLine(family: ProcessingFamily, timing: TimingSummary, duration: (Long) -> String): String {
+    val name = if (family == ProcessingFamily.CLICK) "누르기까지 걸린 시간" else "지우기까지 걸린 시간"
+    val mean = timing.meanMillis
+    return if (mean == null) "$name · 관측 없음 · 시간 모름 ${timing.excludedCount}"
+    else "$name 평균 ${duration(mean)} · 표본 ${timing.validSampleCount} · 시간 모름 ${timing.excludedCount}"
+}
+
 enum class ReportPhase { LOADING, CONTENT, ERROR }
 
 /**

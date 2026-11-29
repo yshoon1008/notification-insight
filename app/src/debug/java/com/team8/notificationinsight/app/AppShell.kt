@@ -13,6 +13,9 @@ import androidx.compose.ui.unit.dp
 import com.team8.notificationinsight.app.navigation.AppRoute
 import com.team8.notificationinsight.ui.record.AutomaticJudgment
 import com.team8.notificationinsight.ui.record.ProcessingRecord
+import com.team8.notificationinsight.ui.statistics.ReportUiState
+import com.team8.notificationinsight.ui.statistics.StatisticsScreen
+import com.team8.notificationinsight.ui.statistics.reduceReport
 import com.team8.notificationinsight.core.model.*
 import com.team8.notificationinsight.ui.format.processingSummary
 
@@ -49,6 +52,24 @@ fun AppShell(
             }
         },
     ) { padding ->
+        if (route == AppRoute.STATISTICS) {
+            // 리포트는 실제 화면 컴포넌트로 그린다. 위 줄은 샘플 상태를 바꾸는 개발용 막대다(기간은 오늘 고정).
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("CONTENT" to "정상", "EMPTY" to "빈 결과", "LOADING" to "로딩", "ERROR" to "오류").forEach { (mode, label) ->
+                        FilterChip(selected = scenario == mode, onClick = { onScenario(mode) }, label = { Text(label) })
+                    }
+                }
+                Box(Modifier.weight(1f)) {
+                    StatisticsScreen(
+                        StatisticsPeriod.TODAY, reduceReport(ReportUiState(), statistics, StatisticsPeriod.TODAY, null),
+                        onPeriod = {}, onRetry = {}, onOpenList = {}, onOpenRecord = { id -> selectedId = id; open(AppRoute.RECORD_DETAIL) },
+                        status = { Text("샘플 데이터 · 실제 수집 아님", style = MaterialTheme.typography.labelMedium) },
+                    )
+                }
+            }
+            return@Scaffold
+        }
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -92,19 +113,6 @@ fun AppShell(
                     important.forEach { RecordCard(it) { detail(it) } }
                     Text("확인 필요 ${review.size}")
                     review.forEach { RecordCard(it) { detail(it) } }
-                }
-                AppRoute.STATISTICS -> LoadPanel(statistics) { value ->
-                    val v = value.valueCounts
-                    val r = value.reactionCounts
-                    Text("${value.scope.calendar.referenceDate} · 오늘 기준")
-                    Text("전체 T=${v.t} · 제외 X=${v.x} · 기본 N=${v.n}")
-                    Text("기본 중요 ${v.i} · 일반 ${v.g} · 확인 필요 ${v.r} · 미분류 ${v.u}")
-                    Text("누름 ${r.c} · 지움 ${r.d} · 기타 제거 ${r.o} · 제거 미관측 ${r.m}")
-                    ProcessingKind.entries.forEach { kind ->
-                        Text("${processingSummary(kind)}: ${value.processingCounts[kind]}건")
-                    }
-                    value.appStats.forEach { Text("${it.label ?: it.packageName}: 기본 ${it.basicCount} / 중요 ${it.importantCount}") }
-                    OutlinedButton(onClick = onNextDate) { Text("다음 날짜 예시") }
                 }
                 AppRoute.RECORD_DETAIL -> LoadPanel(records) { value ->
                     val record = value.records.find { it.ref.recordId == selectedId }

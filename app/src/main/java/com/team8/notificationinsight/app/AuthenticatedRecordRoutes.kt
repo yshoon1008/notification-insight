@@ -121,8 +121,9 @@ internal fun AuthenticatedRecordRoutes(context: UserContext, runtime: Collection
                 }
                 tab == "report" -> saved.SaveableStateProvider(reportKey) {
                     Column {
-                        CollectionSummaryStatus(context, snapshot) { openCollection() }
-                        StatisticsRoute(context, runtime, { openList(it, "report") }, ::openRecord)
+                        // 명세 3.4: 기간 선택 아래에 수집 상태를 둔다.
+                        StatisticsRoute(context, runtime, { openList(it, "report") }, ::openRecord,
+                            status = { CollectionSummaryStatus(context, snapshot) { openCollection() } })
                     }
                 }
                 tab == "archive" -> saved.SaveableStateProvider(archiveKey) {

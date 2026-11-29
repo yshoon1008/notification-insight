@@ -11,6 +11,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.team8.notificationinsight.app.navigation.AppRoute
+import com.team8.notificationinsight.ui.record.AutomaticJudgment
+import com.team8.notificationinsight.ui.record.ProcessingRecord
 import com.team8.notificationinsight.core.model.*
 import com.team8.notificationinsight.ui.format.processingSummary
 
@@ -109,19 +111,10 @@ fun AppShell(
                     if (record == null) Text("대상 기록 없음 · 샘플") else {
                         Text(record.content.title ?: "제목 미제공")
                         Text(record.content.body ?: "본문 미제공")
-                        Text("최종 판정: ${record.finalImportance ?: "미분류"}")
-                        Text("분석 상태: ${record.progress.status}")
-                        Text("판정 출처: " + if (record.userImportance != null) "사용자" else "자동/없음")
-                        record.validAutomaticAnalysis?.let { analysis ->
-                            if (AnalysisExceptionReason.AD_LABEL in analysis.reasons.exceptionReasons) {
-                                Text("광고 표기로 일반 분류")
-                            } else {
-                                analysis.score?.let { Text("참고 점수 $it · 규칙 ${analysis.algorithmVersion}") }
-                            }
-                        }
-                        Text("반응: ${record.reactionState}")
-                        Text("처리 방식: ${processingSummary(record.processing.kind, record.removal)}")
-                        Text("수동 판정·삭제·재분석 연결은 후속 작업입니다.")
+                        // 실제 상세 화면과 같은 판정 근거·처리 기록 컴포넌트를 샘플 기록으로 그린다.
+                        AutomaticJudgment(record)
+                        ProcessingRecord(record)
+                        Text("수동 판정·삭제·재분석은 실제 상세 화면에서만 동작합니다.")
                     }
                 }
                 AppRoute.KEYWORDS, AppRoute.APP_IMPORTANCE -> LoadPanel(rules) { value ->

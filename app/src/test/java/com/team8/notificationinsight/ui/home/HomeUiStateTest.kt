@@ -12,7 +12,8 @@ class HomeUiStateTest {
     @Test fun homeUsesTodayAAndReviewButNotTheDistribution() {
         // 명세 10.5: T=12, X=2, N=10, I=4, G=3, R=1, U=2, X의 수동 중요 1건 → 오늘 A=5
         val content = snapshot(nov20, today = ValueCounts(12, 2, 10, 4, 3, 1, 2, a = 5)).toHomeContent()
-        assertEquals(12, content.todayTotal)
+        // 수집 수는 기본 알림 N이다. 그룹 요약·지속 알림 X는 세지 않는다(명세 3.2).
+        assertEquals(10, content.todayTotal)
         assertEquals(5, content.todayImportant)
         assertEquals(1, content.todayReview)
     }
@@ -76,6 +77,12 @@ class HomeUiStateTest {
         assertEquals(ArchiveArea.REVIEW, HomeListTarget.ALL_REVIEW.archiveArea)
         assertEquals(PeriodFilter.ALL, HomeListTarget.ALL_RECORDS.period)
         assertEquals(RecordQuery("q", PeriodFilter.TODAY, TypeScope.ALL, null, FinalFilter.REVIEW, ""), HomeListTarget.TODAY_REVIEW.toQuery("q"))
+    }
+
+    @Test fun collectedAndAllRecordTargetsOpenBasicListsSoCountsMatchN() {
+        // 홈 수집 수·전체 기록 수는 N이라 이동한 목록도 기본 알림만 보여야 건수가 같다(STAT-01).
+        assertEquals(RecordQuery("q", PeriodFilter.TODAY, TypeScope.BASIC, null, FinalFilter.ALL, ""), HomeListTarget.TODAY_ALL.toQuery("q"))
+        assertEquals(RecordQuery("q", PeriodFilter.ALL, TypeScope.BASIC, null, FinalFilter.ALL, ""), HomeListTarget.ALL_RECORDS.toQuery("q"))
     }
 
     private fun counts(t: Long = 0) = ValueCounts(t, 0, t, 0, 0, 0, t, 0)

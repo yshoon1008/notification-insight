@@ -116,7 +116,7 @@ internal fun AuthenticatedRecordRoutes(context: UserContext, runtime: Collection
                     Column {
                         CollectionSummaryStatus(context, snapshot) { openCollection() }
                         HomeRoute(context, runtime, ::openHomeTarget, ::openRecord, { keywords = true },
-                            { openList(RecordQuery("navigation"), "home") }, ::openRuleSettings)
+                            { openList(defaultRecordsQuery("navigation"), "home") }, ::openRuleSettings)
                     }
                 }
                 tab == "report" -> saved.SaveableStateProvider(reportKey) {
@@ -149,7 +149,7 @@ internal fun AuthenticatedRecordRoutes(context: UserContext, runtime: Collection
                 saved.removeState(homeKey); homeEpoch++; listParent = null; archiveParent = null; tab = "home"
             }, label = { Text("홈") })
             FilterChip(selected = tab == "records", onClick = {
-                openList(RecordQuery("navigation"), null); archiveParent = null
+                openList(defaultRecordsQuery("navigation"), null); archiveParent = null
             }, label = { Text("기록") })
             FilterChip(selected = tab == "archive", onClick = {
                 saved.removeState(archiveKey); archiveEpoch++; listParent = null; archiveParent = null

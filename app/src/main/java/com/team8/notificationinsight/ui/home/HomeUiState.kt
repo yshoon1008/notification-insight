@@ -12,12 +12,13 @@ enum class HomeListTarget(
     val finalFilter: FinalFilter,
     val archiveArea: ArchiveArea?,
 ) {
-    TODAY_ALL(PeriodFilter.TODAY, TypeScope.ALL, FinalFilter.ALL, null),
+    // 수집 수·전체 기록은 기본 알림 N이다. 그룹 요약이 실기기에서 중복처럼 보여 T에서 바꿨다(명세 3.2).
+    TODAY_ALL(PeriodFilter.TODAY, TypeScope.BASIC, FinalFilter.ALL, null),
     TODAY_IMPORTANT(PeriodFilter.TODAY, TypeScope.ALL, FinalFilter.IMPORTANT, null),
     TODAY_REVIEW(PeriodFilter.TODAY, TypeScope.ALL, FinalFilter.REVIEW, null),
     ALL_IMPORTANT(PeriodFilter.ALL, TypeScope.ALL, FinalFilter.IMPORTANT, ArchiveArea.IMPORTANT),
     ALL_REVIEW(PeriodFilter.ALL, TypeScope.ALL, FinalFilter.REVIEW, ArchiveArea.REVIEW),
-    ALL_RECORDS(PeriodFilter.ALL, TypeScope.ALL, FinalFilter.ALL, null);
+    ALL_RECORDS(PeriodFilter.ALL, TypeScope.BASIC, FinalFilter.ALL, null);
 
     fun toQuery(queryId: String): RecordQuery =
         RecordQuery(queryId = queryId, period = period, typeScope = typeScope, finalFilter = finalFilter)
@@ -26,7 +27,7 @@ enum class HomeListTarget(
 /** 화면에 그릴 홈 숫자. HomeSnapshot에서 홈에 쓰는 값만 꺼냈다. 판정 분포는 홈에 두지 않는다(명세 1.1 3.2). */
 data class HomeContent(
     val calendar: CalendarContext,
-    /** 오늘 최초 관측한 전체 기록 T */
+    /** 오늘 최초 관측한 기본 알림 N (그룹 요약·지속 알림 X 제외) */
     val todayTotal: Long,
     /** 오늘 최종 중요 A (분석 제외 유형의 직접 지정 중요 포함) */
     val todayImportant: Long,
@@ -64,7 +65,7 @@ const val RECENT_IMPORTANT_LIMIT = 5
 
 fun HomeSnapshot.toHomeContent(): HomeContent = HomeContent(
     calendar = todayScope.calendar,
-    todayTotal = today.t,
+    todayTotal = today.n,
     todayImportant = today.a,
     // 확인 필요는 자동 판정에서만 나오고 분석 제외 유형은 자동 판정이 없으므로 기본 대상의 R과 같다.
     todayReview = today.r,

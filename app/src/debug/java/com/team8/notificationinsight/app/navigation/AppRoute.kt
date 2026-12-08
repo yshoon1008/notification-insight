@@ -11,7 +11,7 @@ enum class AppRoute(val path: String, val label: String, val owner: String) {
     RECORDS("records", "기록", "양승훈"),
     RECORD_DETAIL("record_detail", "알림 상세", "진승재"),
     ARCHIVE("archive", "보관함", "진승재"),
-    STATISTICS("statistics", "통계", "김현우"),
+    STATISTICS("statistics", "리포트", "김현우"),
     SETTINGS("settings", "설정", "양승훈"),
     KEYWORDS("keywords", "키워드", "진승재"),
     APP_IMPORTANCE("app_importance", "앱 중요도", "김현우"),

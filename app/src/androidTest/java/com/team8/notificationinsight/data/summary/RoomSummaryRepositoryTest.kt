@@ -74,7 +74,7 @@ class RoomSummaryRepositoryTest {
         fixture.insert(KeywordRuleEntity(a.ownerUid, "disabled", "Synthetic", "synthetic", enabled = false))
         val home = home()
         assertEquals(ValueCounts(3, 1, 2, 1, 1, 0, 0, 2), home.today)
-        assertEquals(4L, home.overall.totalCount)
+        assertEquals(3L, home.overall.totalCount) // 전체 기록 수는 N: 지속 알림 x를 세지 않는다.
         assertEquals(3L, home.overall.importantCount)
         assertEquals(1L, home.overall.keywordCount)
         assertEquals(listOf("i", "x", "past"), home.overall.recentImportant.map { it.ref.recordId })

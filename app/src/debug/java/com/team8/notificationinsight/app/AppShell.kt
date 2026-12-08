@@ -11,6 +11,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.team8.notificationinsight.app.navigation.AppRoute
+import com.team8.notificationinsight.ui.record.AutomaticJudgment
+import com.team8.notificationinsight.ui.record.ProcessingRecord
+import com.team8.notificationinsight.ui.statistics.ReportUiState
+import com.team8.notificationinsight.ui.statistics.StatisticsScreen
+import com.team8.notificationinsight.ui.statistics.reduceReport
 import com.team8.notificationinsight.core.model.*
 import com.team8.notificationinsight.ui.format.processingSummary
 
@@ -47,6 +52,24 @@ fun AppShell(
             }
         },
     ) { padding ->
+        if (route == AppRoute.STATISTICS) {
+            // 리포트는 실제 화면 컴포넌트로 그린다. 위 줄은 샘플 상태를 바꾸는 개발용 막대다(기간은 오늘 고정).
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("CONTENT" to "정상", "EMPTY" to "빈 결과", "LOADING" to "로딩", "ERROR" to "오류").forEach { (mode, label) ->
+                        FilterChip(selected = scenario == mode, onClick = { onScenario(mode) }, label = { Text(label) })
+                    }
+                }
+                Box(Modifier.weight(1f)) {
+                    StatisticsScreen(
+                        StatisticsPeriod.TODAY, reduceReport(ReportUiState(), statistics, StatisticsPeriod.TODAY, null),
+                        onPeriod = {}, onRetry = {}, onOpenList = {}, onOpenRecord = { id -> selectedId = id; open(AppRoute.RECORD_DETAIL) },
+                        status = { Text("샘플 데이터 · 실제 수집 아님", style = MaterialTheme.typography.labelMedium) },
+                    )
+                }
+            }
+            return@Scaffold
+        }
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -91,37 +114,15 @@ fun AppShell(
                     Text("확인 필요 ${review.size}")
                     review.forEach { RecordCard(it) { detail(it) } }
                 }
-                AppRoute.STATISTICS -> LoadPanel(statistics) { value ->
-                    val v = value.valueCounts
-                    val r = value.reactionCounts
-                    Text("${value.scope.calendar.referenceDate} · 오늘 기준")
-                    Text("전체 T=${v.t} · 제외 X=${v.x} · 기본 N=${v.n}")
-                    Text("기본 중요 ${v.i} · 일반 ${v.g} · 확인 필요 ${v.r} · 미분류 ${v.u}")
-                    Text("누름 ${r.c} · 지움 ${r.d} · 기타 제거 ${r.o} · 제거 미관측 ${r.m}")
-                    ProcessingKind.entries.forEach { kind ->
-                        Text("${processingSummary(kind)}: ${value.processingCounts[kind]}건")
-                    }
-                    value.appStats.forEach { Text("${it.label ?: it.packageName}: 기본 ${it.basicCount} / 중요 ${it.importantCount}") }
-                    OutlinedButton(onClick = onNextDate) { Text("다음 날짜 예시") }
-                }
                 AppRoute.RECORD_DETAIL -> LoadPanel(records) { value ->
                     val record = value.records.find { it.ref.recordId == selectedId }
                     if (record == null) Text("대상 기록 없음 · 샘플") else {
                         Text(record.content.title ?: "제목 미제공")
                         Text(record.content.body ?: "본문 미제공")
-                        Text("최종 판정: ${record.finalImportance ?: "미분류"}")
-                        Text("분석 상태: ${record.progress.status}")
-                        Text("판정 출처: " + if (record.userImportance != null) "사용자" else "자동/없음")
-                        record.validAutomaticAnalysis?.let { analysis ->
-                            if (AnalysisExceptionReason.AD_LABEL in analysis.reasons.exceptionReasons) {
-                                Text("광고 표기로 일반 분류")
-                            } else {
-                                analysis.score?.let { Text("참고 점수 $it · 규칙 ${analysis.algorithmVersion}") }
-                            }
-                        }
-                        Text("반응: ${record.reactionState}")
-                        Text("처리 방식: ${processingSummary(record.processing.kind, record.removal)}")
-                        Text("수동 판정·삭제·재분석 연결은 후속 작업입니다.")
+                        // 실제 상세 화면과 같은 판정 근거·처리 기록 컴포넌트를 샘플 기록으로 그린다.
+                        AutomaticJudgment(record)
+                        ProcessingRecord(record)
+                        Text("수동 판정·삭제·재분석은 실제 상세 화면에서만 동작합니다.")
                     }
                 }
                 AppRoute.KEYWORDS, AppRoute.APP_IMPORTANCE -> LoadPanel(rules) { value ->

@@ -12,6 +12,12 @@ import kotlinx.coroutines.flow.*
 data class CollectionActionState(val busy: Boolean = false, val message: String? = null,
     val selectionSavedFor: UserContext? = null, val id: Long = 0, val setupCompletedFor: UserContext? = null)
 
+/**
+ * 기록 탭의 기본 조회는 기본 알림만 보여 준다. 그룹 요약·지속 알림(X)은 실기기에서 같은 알림이
+ * 두 번 쌓인 것처럼 보여 기본 목록에서 뺐다. 홈 수집 수(N)와 건수가 같다(명세 3.2·STAT-01).
+ */
+fun defaultRecordsQuery(queryId: String): RecordQuery = RecordQuery(queryId, typeScope = TypeScope.BASIC)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class CollectionRecordsViewModel(
     private val sessions: SessionController,
@@ -24,7 +30,7 @@ class CollectionRecordsViewModel(
 ) : ViewModel() {
     val collectionState = collection.state
     val analysisFailure = analysis.failure
-    private val query = MutableStateFlow(RecordQuery(UUID.randomUUID().toString()))
+    private val query = MutableStateFlow(defaultRecordsQuery(UUID.randomUUID().toString()))
     val recordQuery = query.asStateFlow()
     fun openList(context: UserContext, request: RecordQuery) {
         if (active() == context) query.value = request.copy(queryId = UUID.randomUUID().toString())
@@ -75,7 +81,7 @@ class CollectionRecordsViewModel(
             catalogJob?.cancel(); catalogJob = null
             mutableApps.value = LoadState.Loading
             mutableAction.value = CollectionActionState(id = ++actionId)
-            query.value = RecordQuery(UUID.randomUUID().toString())
+            query.value = defaultRecordsQuery(UUID.randomUUID().toString())
         }
         loadApps(context)
         if (collection.state.value.context != context || collection.state.value.initialization != InitializationState.READY) return

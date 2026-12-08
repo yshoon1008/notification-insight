@@ -135,7 +135,7 @@ class FakeSummaryRepository(
                 val todayScope = scope(context, RecordQuery(queryId, PeriodFilter.TODAY), date)
                 HomeSnapshot(context.contextId, queryId, todayScope, values(select(all, todayScope)),
                     OverallHomeSummary(all.count { it.finalImportance == AutoImportance.IMPORTANT }.toLong(),
-                        all.count { it.finalImportance == AutoImportance.REVIEW }.toLong(), all.size.toLong(),
+                        all.count { it.finalImportance == AutoImportance.REVIEW }.toLong(), all.count { it.content.isBasic }.toLong(),
                         if (empty) 0 else SampleData.rules.keywords.size.toLong(),
                         all.filter { it.finalImportance == AutoImportance.IMPORTANT }),
                     readAt(date))

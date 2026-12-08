@@ -33,7 +33,9 @@ internal class RoomSummaryRepository(
             val scope = resolveRecordScope(context, RecordQuery(queryId, PeriodFilter.TODAY), day)
             HomeSnapshot(context.contextId, queryId, scope, valueCounts(records.inScope(scope)),
                 OverallHomeSummary(records.count { it.finalImportance == AutoImportance.IMPORTANT }.toLong(),
-                    records.count { it.finalImportance == AutoImportance.REVIEW }.toLong(), records.size.toLong(), rows.keywordCount,
+                    // 전체 기록 수는 기본 알림 N(그룹 요약·지속 알림 X 제외, 명세 3.2·STAT-01).
+                    records.count { it.finalImportance == AutoImportance.REVIEW }.toLong(),
+                    records.count { it.content.isBasic }.toLong(), rows.keywordCount,
                     records.filter { it.finalImportance == AutoImportance.IMPORTANT }.take(5)), readAt)
         }
 

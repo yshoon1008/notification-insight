@@ -47,7 +47,8 @@ internal fun HomeRoute(context: UserContext, runtime: CollectionAppRuntime, onOp
 }
 
 @Composable
-internal fun StatisticsRoute(context: UserContext, runtime: CollectionAppRuntime, onOpenList: (RecordQuery) -> Unit, onOpenRecord: (String) -> Unit) {
+internal fun StatisticsRoute(context: UserContext, runtime: CollectionAppRuntime, onOpenList: (RecordQuery) -> Unit, onOpenRecord: (String) -> Unit,
+    status: @Composable () -> Unit = {}) {
     var savedPeriod by rememberSaveable { mutableStateOf(StatisticsPeriod.TODAY.name) }
     val owner = routeOwner(context)
     val model: StatisticsViewModel = viewModel(viewModelStoreOwner = owner, factory = remember(context, runtime) {
@@ -59,7 +60,7 @@ internal fun StatisticsRoute(context: UserContext, runtime: CollectionAppRuntime
     val scope = rememberCoroutineScope()
     StatisticsScreen(period, state, { savedPeriod = it.name; model.select(it) }, model::retry,
         { scope.launch { if (model.canOpen(period)) onOpenList(it) } },
-        { scope.launch { if (model.canOpen(period)) onOpenRecord(it) } })
+        { scope.launch { if (model.canOpen(period)) onOpenRecord(it) } }, status)
 }
 
 @Composable

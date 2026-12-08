@@ -6,7 +6,7 @@
 
 - [기능 명세](../../docs/NotificationInsight-specification.md): COL-02, 앱 노출 범위의 기기별 확인.
 - [화면 흐름 6.5절](../../docs/NotificationInsight-screen-flow.md#65-앱-선택): 노출 가능한 목록, 본 앱 제외, 조회 실패와 선택 없음 구분.
-- [연결 계약 7.1절](../../docs/NotificationInsight-interface-design.md#71-환경-조회와-설정): 앱 식별자·표시명·선택적인 아이콘 참조.
+- [연결 계약 7.1절](../../docs/NotificationInsight-interface-design.md#71-플랫폼-포트): 앱 식별자·표시명·선택적인 아이콘 참조.
 - [구현 계획](../../docs/NotificationInsight-implementation-plan.md): T-05 조회, T-04·T-06 저장/제어, T-17 최종 화면 연결.
 
 ## User Story 1 — 조회 가능한 앱 확인 (P1)

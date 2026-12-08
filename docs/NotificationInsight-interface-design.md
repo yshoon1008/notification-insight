@@ -697,7 +697,7 @@ interface NotificationRepository {
 
 기록 읽기는 RoomRecordReader.observeRecords/observeRecord에 위임한다. AuthenticatedCollectionRoot.recordReader에는 같은 앱 DB, 공통 CalendarRefreshSource, 리포트와 같은 ActiveNotificationPort를 제공한다. 전체 NotificationRepository를 구성할 때 삭제는 기존 Coordinator, 다른 쓰기는 해당 실제 구현과 결합하며 읽기만 준비됐다는 이유로 미구현 쓰기/분석을 성공 처리하지 않는다.
 
-조회는 현재 인증 문맥을 요청 전·결과 공개 전에 확인한다. 과거 문맥은 STALE_CONTEXT이고 다른 UID의 목록/상세로 바꾸지 않는다. 같은 UID의 다른 contextId도 별개다. Room 관측은 UID 조건을 항상 포함하며 목록은 firstObservedAt 내림차순·recordId 오름차순이다. 기간 경계·유형·앱·최종 판정·리터럴 검색은 같은 SELECT에 적용한다. 미분류는 기본 유형의 최종 판정 NULL이며 제외 유형은 전체 기록에서 확인한다. 검색의 !·%·_는 이스케이프하고 앱 표시명·제목·본문의 영문 대소문자를 무시한 포함 여부를 확인한다.
+조회는 현재 인증 문맥을 요청 전·결과 공개 전에 확인한다. 과거 문맥은 STALE_CONTEXT이고 다른 UID의 목록/상세로 바꾸지 않는다. 같은 UID의 다른 contextId도 별개다. Room 관측은 UID 조건을 항상 포함하며 목록은 firstObservedAt 내림차순·recordId 오름차순이다. 기간 경계·유형·앱·최종 판정·리터럴 검색은 같은 SELECT에 적용한다. 미분류는 기본 유형의 최종 판정 NULL이다. 기록 탭의 기본 조회는 BASIC이며, ALL 조회에는 조건에 맞는 제외 유형도 포함한다. 검색의 !·%·_는 이스케이프하고 앱 표시명·제목·본문의 영문 대소문자를 무시한 포함 여부를 확인한다.
 
 목록 구독은 달력 기준이 바뀔 때 같은 queryId로 실제 경계를 다시 계산하고 새 Loading/DAO 구독을 만든다. 전체 기간은 시간 조건을 추가하지 않는다. 구독별 내부 읽기 세대와 현재 문맥을 확인해 취소가 늦은 과거 성공·실패를 버린다. 상세 대상 없음은 Content(NULL), 목록 없음은 빈 RecordListSnapshot이며 SQL 실패는 READ_FAILED, 저장 열거값·근거 손상은 DATA_INVALID다. 오류를 빈 성공으로 대체하지 않고 새 구독으로 재시도한다.
 
@@ -869,7 +869,7 @@ AnalysisController는 현재 문맥의 분석 오류 상태와 retryAnalysis(con
 | ProcessingCounts | counts: Map<ProcessingKind, Long>. 10개 종류의 비음수 건수를 모두 명시하며 누락한 종류를 자동 0으로 보충하지 않음. 합=N, C/D/M의 각 세부 합도 해당 반응 건수와 같음 |
 | TimingSummary | validSampleCount, excludedCount, meanMillis?. 선택 평균의 공개 형식 |
 | StatisticsSnapshot | scope, valueCounts, appStats, reactionCounts, timing?, readAt |
-| HomeSnapshot | contextId, queryId, todayScope: ResolvedScope, 오늘 요약, 전체 기간 A/R/T·키워드 수·최근 중요, readAt |
+| HomeSnapshot | contextId, queryId, todayScope: ResolvedScope, 오늘 요약, 전체 기간 A/R/N·키워드 수·최근 중요, readAt |
 
 처리 방식 공통 계약은 위 공개 모델에 다음 필드를 포함한다. ProcessingKind·ProcessingObservation·ProcessingCounts와 7.1.1절의 활성 조회 포트도 같은 연결 범위에 포함한다.
 

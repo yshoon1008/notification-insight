@@ -4,7 +4,7 @@
 
 ## 준비
 
-- [README 개발 환경](../../README.md#개발-환경)에 맞춰 SDK 37·Gradle JDK 25를 준비한다. 기존 빌드 스택은 변경하지 않는다.
+- [README 실행 방법](../../README.md#실행-방법)에 맞춰 SDK 37·Gradle JDK 25를 준비한다. 기존 빌드 스택은 변경하지 않는다.
 - DB 검증은 AndroidJUnitRunner·합성 UID/자료를 사용하는 테스트다. Firebase·알림 접근 권한·실제 알림 원문은 필요하지 않다.
 - instrumentation 단계에서는 Android Studio에서 가상기기 또는 연결한 테스트 기기를 준비하고, 아래 Gradle 명령으로 검증을 실행한다.
 - 테스트마다 새 in-memory DB를 만들고 종료 시 닫는다. 제품 DB와 파일을 공유하지 않는다. 파일 보존 검증도 테스트 전용 이름을 사용한다.

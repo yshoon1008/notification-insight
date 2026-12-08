@@ -16,7 +16,7 @@ enum class JudgmentSlice(val label: String, val filter: FinalFilter) {
     UNCLASSIFIED("미분류", FinalFilter.UNCLASSIFIED),
 }
 
-/** 처리 방식 색 계열. 누름·지움·남아 있음은 각각 한 계열, 기타 제거·못 봄은 회색(3.4). 판정 색은 쓰지 않는다. */
+/** 처리 방식 색 계열(3.4). 누름 파랑·지움 주황·남아 있음 노랑·기타 제거 청록·못 봄 회색(색은 ReportPalette). 판정 색은 쓰지 않는다. */
 enum class ProcessingFamily(val label: String) { CLICK("누름"), DISMISS("지움"), REMAINING("남아 있음"), OTHER("기타 제거"), UNSEEN("못 봄") }
 
 fun ProcessingKind.family(): ProcessingFamily = when (this) {

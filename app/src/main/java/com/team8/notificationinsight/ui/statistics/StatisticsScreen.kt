@@ -212,7 +212,7 @@ private fun ProcessingList(counts: ProcessingCounts, denominator: Long) {
             // 바탕은 화면 배경색. 연회색 막대(기타 제거·못 봄)가 바탕에 묻히지 않게 한다.
             Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(MaterialTheme.colorScheme.background)) {
                 if (share.fraction > 0f) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(share.fraction).background(familyColor(share.key.family())))
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(share.fraction).background(kindColor(share.key)))
                 }
             }
             Text("${share.count}건", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary,
@@ -242,22 +242,42 @@ private fun AppRow(app: AppStat, open: Boolean, onOpen: () -> Unit) {
     }
 }
 
+/** 앱별 막대·범례의 계열 색. 처리 방식 목록의 같은 계열 가장 진한 단계와 같다. */
 @Composable
 private fun familyColor(family: ProcessingFamily): Color {
-    val colors = AppTheme.colors
+    val report = AppTheme.colors.report
     return when (family) {
-        ProcessingFamily.CLICK -> colors.processingClick
-        ProcessingFamily.DISMISS -> colors.processingDismiss
-        ProcessingFamily.REMAINING -> colors.processingRemaining
-        ProcessingFamily.OTHER -> colors.processingAppRemoved
-        ProcessingFamily.UNSEEN -> colors.processingUnseen
+        ProcessingFamily.CLICK -> report.clickFamily
+        ProcessingFamily.DISMISS -> report.dismissFamily
+        ProcessingFamily.REMAINING -> report.remainingFamily
+        ProcessingFamily.OTHER -> report.otherRemoved
+        ProcessingFamily.UNSEEN -> report.unseen
     }
 }
 
-/** 0인 칸은 그리지 않는다. 모두 0이면 빈 바탕만 보인다. */
+/** 처리 방식 목록의 종류별 색. 계열은 색상으로, 바로·나중에·시간 모름은 밝기 단계로 나눈다. */
+@Composable
+private fun kindColor(kind: ProcessingKind): Color {
+    val report = AppTheme.colors.report
+    return when (kind) {
+        ProcessingKind.CLICK_IMMEDIATE -> report.clickImmediate
+        ProcessingKind.CLICK_LATER -> report.clickLater
+        ProcessingKind.CLICK_TIME_UNKNOWN -> report.clickTimeUnknown
+        ProcessingKind.DISMISS_IMMEDIATE -> report.dismissImmediate
+        ProcessingKind.DISMISS_LATER -> report.dismissLater
+        ProcessingKind.DISMISS_TIME_UNKNOWN -> report.dismissTimeUnknown
+        ProcessingKind.PENDING -> report.pending
+        ProcessingKind.LONG_REMAINING -> report.longRemaining
+        ProcessingKind.OTHER_REMOVED -> report.otherRemoved
+        ProcessingKind.UNOBSERVED_UNKNOWN -> report.unseen
+    }
+}
+
+/** 0인 칸은 그리지 않는다. 모두 0이면 빈 바탕만 보인다. 칸 사이 2dp 틈으로 이웃한 칸을 나눈다. */
 @Composable
 private fun StackedBar(parts: List<Pair<Float, Color>>, height: androidx.compose.ui.unit.Dp) {
-    Row(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(height / 2)).background(AppTheme.colors.primarySoft)) {
+    Row(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(height / 2)).background(AppTheme.colors.primarySoft),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         parts.filter { it.first > 0f }.forEach { (fraction, color) ->
             Box(Modifier.weight(fraction).fillMaxHeight().background(color))
         }

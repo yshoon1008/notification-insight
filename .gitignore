@@ -8,6 +8,7 @@ local.properties
 *.log
 *.class
 *.apk
+!/apk/NotificationInsight.apk
 *.aab
 *.ap_
 *.dex

@@ -20,7 +20,7 @@ import com.team8.notificationinsight.ui.collection.CollectionRecordsViewModel
 import com.team8.notificationinsight.ui.keywords.*
 
 @Composable
-internal fun CollectionAppEntry(onSamples: (() -> Unit)? = null) {
+internal fun CollectionAppEntry() {
     val app = LocalContext.current.applicationContext as NotificationInsightApplication
     val runtime = remember(app) { app.runtime }
     val auth: AuthViewModel = viewModel(key = "live-auth", factory = remember(runtime) {
@@ -43,8 +43,6 @@ internal fun CollectionAppEntry(onSamples: (() -> Unit)? = null) {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             if (active == null) {
-                if (onSamples != null && (session == SessionState.SignedOut || session is SessionState.Unavailable))
-                    TextButton(onClick = onSamples) { Text("샘플 화면 보기") }
                 AuthScreen(form, session, auth::editEmail, auth::editPassword, auth::editConfirmation,
                     auth::submit, auth::switchMode, { auth.retry(); Unit })
             } else key(active.context.contextId) {
